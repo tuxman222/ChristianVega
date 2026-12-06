@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wilderness Pack Survival - Part 3</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d120f;
+      color: #e6ece6;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 12px;
+      gap: 10px;
+    }
+    .hud {
+      width: 100%;
+      max-width: 840px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+      gap: 8px;
+      background: #161f19;
+      border: 1px solid #2a3b30;
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 13px;
+    }
+    .stat-label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      color: #b7c7bc;
+    }
+    .bar {
+      height: 8px;
+      background: #25332a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .fill {
+      height: 100%;
+      transition: width 0.12s linear;
+    }
+    .warmth { background: #f59e0b; }
+    .hunger { background: #ef4444; }
+    .stamina { background: #22c55e; }
+    .meta {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      color: #d5e2d9;
+    }
+    canvas {
+      width: 100%;
+      max-width: 840px;
+      aspect-ratio: 4 / 3;
+      background: #131c15;
+      border: 1px solid #2c3e32;
+      border-radius: 8px;
+      display: block;
+      cursor: crosshair;
+    }
+    .controls {
+      width: 100%;
+      max-width: 840px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #9db0a3;
+    }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button {
+      background: #223328;
+      color: #e6ece6;
+      border: 1px solid #3c5746;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover { background: #2d4435; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div>
+      <div class="stat-label"><span>Warmth</span><span id="warmthVal">100%</span></div>
+      <div class="bar"><div id="warmthBar" class="fill warmth" style="width:100%"></div></div>
+    </div>
+    <div>
+      <div class="stat-label"><span>Hunger</span><span id="hungerVal">100%</span></div>
+      <div class="bar"><div id="hungerBar" class="fill hunger" style="width:100%"></div></div>
+    </div>
+    <div>
+      <div class="stat-label"><span>Stamina</span><span id="staminaVal">100%</span></div>
+      <div class="bar"><div id="staminaBar" class="fill stamina" style="width:100%"></div></div>
+    </div>
+    <div class="meta">
+      <div><strong>Day <span id="dayVal">1</span></strong> • <span id="phaseVal">Day</span> • Threats: <strong id="threatVal">0</strong></div>
+      <div>Wood: <strong id="woodVal">2</strong> | Food: <strong id="foodVal">3</strong> | Best: <strong id="bestVal">1</strong>d</div>
+      <div>Gear: <span id="gearSummary">Torch: 0, Snares: 0, Ward Lv.<span id="wardVal">0</span></span></div>
+      <div>Pack (<span id="packCount">0</span>): <span id="packPerks">None yet (R: 2 Food)</span></div>
+    </div>
+  </div>
+
+  <canvas id="game" width="800" height="600"></canvas>
+
+  <div class="controls">
+    <span>WASD/Arrows: Move • Shift: Sprint • Space/Click: Gather/Fire • R: Pack • 1/2/3: Craft</span>
+    <div class="btn-group">
+      <button id="recruitBtn">Recruit (2 Food)</button>
+      <button id="torchBtn">1: Torch (1W)</button>
+      <button id="snareBtn">2: Snare (2W)</button>
+      <button id="wardBtn">3: Ward (3W)</button>
+      <button id="saveBtn">Save</button>
+      <button id="loadBtn">Load</button>
+      <button id="soundBtn">Sound: ON</button>
+      <button id="restartBtn">Restart</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const ui = {
+      warmthBar: document.getElementById("warmthBar"),
+      hungerBar: document.getElementById("hungerBar"),
+      staminaBar: document.getElementById("staminaBar"),
+      warmthVal: document.getElementById("warmthVal"),
+      hungerVal: document.getElementById("hungerVal"),
+      staminaVal: document.getElementById("staminaVal"),
+      dayVal: document.getElementById("dayVal"),
+      phaseVal: document.getElementById("phaseVal"),
+      threatVal: document.getElementById("threatVal"),
+      woodVal: document.getElementById("woodVal"),
+      foodVal: document.getElementById("foodVal"),
+      bestVal: document.getElementById("bestVal"),
+      gearSummary: document.getElementById("gearSummary"),
+      packCount: document.getElementById("packCount"),
+      packPerks: document.getElementById("packPerks"),
+      recruitBtn: document.getElementById("recruitBtn"),
+      torchBtn: document.getElementById("torchBtn"),
+      snareBtn: document.getElementById("snareBtn"),
+      wardBtn: document.getElementById("wardBtn"),
+      saveBtn: document.getElementById("saveBtn"),
+      loadBtn: document.getElementById("loadBtn"),
+      soundBtn: document.getElementById("soundBtn"),
+      restartBtn: document.getElementById("restartBtn"),
+    };
+
+    const BEST_KEY = "wilderness_pack_best_day_v1";
+    const SAVE_KEY = "wilderness_pack_save_v3";
+    let bestDay = Number(localStorage.getItem(BEST_KEY) || 1);
+    ui.bestVal.textContent = bestDay;
+
+    let soundEnabled = true;
+    let audioCtx = null;
+    function playTone(freq, duration = 0.08, type = "triangle", gainPeak = 0.06) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.01);
+      } catch (_) {}
+    }
+
+    const PACK_ROSTER = [
+      { role: "Tracker", perkLabel: "+1 Gather", color: "#fbbf24", gatherBonus: 1, staminaRegenBonus: 0, chillReduction: 0, defenseBonus: 0 },
+      { role: "Scout", perkLabel: "+6 Stam/s", color: "#a3e635", gatherBonus: 0, staminaRegenBonus: 6, chillReduction: 0, defenseBonus: 0 },
+      { role: "Hearth-Keeper", perkLabel: "-25% Chill & Guard", color: "#fb7185", gatherBonus: 0, staminaRegenBonus: 0, chillReduction: 0.25, defenseBonus: 0.2 },
+    ];
+
+    function createPackMember(index, px, py) {
+      const tpl = PACK_ROSTER[index % PACK_ROSTER.length];
+      return {
+        ...tpl,
+        x: px + (index + 1) * -18,
+        y: py + 14,
+        r: 8,
+        speed: 145,
+        forageTimer: 7 + index * 2,
+      };
+    }
+
+    function getPackPerks(members) {
+      return members.reduce/
+        (acc, m) => {
+          acc.gatherBonus += m.gatherBonus;
+          acc.staminaRegenBonus += m.staminaRegenBonus;
+          acc.chillReduction = Math.min(0.6, acc.chillReduction + m.chillReduction);
+          acc.defenseBonus = Math.min(0.65, acc.defenseBonus + m.defenseBonus);
+          return acc;
+        },
+        { gatherBonus: 0, staminaRegenBonus: 0, chillReduction: 0, defenseBonus: 0 }
+      );
+    }
+
+    function formatPackSummary(members) {
+      if (!members.length) return "None yet (R: 2 Food)";
+      return members.map((m) => `${m.role} (${m.perkLabel})`).join(", ");
+    }
+
+    const keys = {};
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (e.code === "Space") {
+        e.preventDefault();
+        triggerAction();
+      } else if (k === "r") {
+        recruitCompanion();
+      } else if (k === "1") {
+        craftTorch();
+      } else if (k === "2") {
+        craftSnare();
+      } else if (k === "3") {
+        craftWard();
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    canvas.addEventListener("click", () => {
+      triggerAction();
+    });
+
+    ui.recruitBtn.addEventListener("click", recruitCompanion);
+    ui.torchBtn.addEventListener("click", craftTorch);
+    ui.snareBtn.addEventListener("click", craftSnare);
+    ui.wardBtn.addEventListener("click", craftWard);
+    ui.saveBtn.addEventListener("click", saveGame);
+    ui.loadBtn.addEventListener("click", loadGame);
+
+    ui.soundBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      ui.soundBtn.textContent = `Sound: ${soundEnabled ? "ON" : "OFF"}`;
+      if (soundEnabled) playTone(440, 0.07, "sine", 0.05);
+    });
+
+    ui.restartBtn.addEventListener("click", () => {
+      resetGame();
+    });
+
+    const fire = { x: 400, y: 300, baseRadius: 115 };
+    let player, packMembers, resources, snares, predators, timeElapsed, day, gameOver, statusMsg, statusTimer, spawnTimer;
+
+    function getCampRadius() {
+      return fire.baseRadius + (player ? player.wardLevel * 22 : 0);
+    }
+
+    function spawnResources() {
+      resources = [];
+      for (let i = 0; i < 14; i++) {
+        let x, y;
+        do {
+          x = 60 + Math.random() * (canvas.width - 120);
+          y = 60 + Math.random() * (canvas.height - 120);
+        } while (Math.hypot(x - fire.x, y - fire.y) < 130);
+        resources.push({
+          id: i,
+          type: i % 2 === 0 ? "wood" : "food",
+          x,
+          y,
+          amount: 1 + Math.floor(Math.random() * 2),
+          cooldown: 0,
+        });
+      }
+    }
+
+    function resetGame() {
+      player = {
+        x: fire.x,
+        y: fire.y + 42,
+        r: 12,
+        speed: 155,
+        warmth: 100,
+        hunger: 100,
+        stamina: 100,
+        wood: 2,
+        food: 3,
+        torches: 0,
+        snareCount: 0,
+        wardLevel: 0,
+      };
+      packMembers = [];
+      snares = [];
+      predators = [];
+      timeElapsed = 0;
+      day = 1;
+      spawnTimer = 6;
+      gameOver = false;
+      statusMsg = "Day & night loop active. Craft (1/2/3), recruit pack (R), and watch for night prowlers.";
+      statusTimer = 4.0;
+      spawnResources();
+      updateHud();
+    }
+
+    function setStatus(msg, duration = 2.4) {
+      statusMsg = msg;
+      statusTimer = duration;
+    }
+
+    function craftTorch() {
+      if (gameOver) return;
+      if (player.wood < 1) {
+        playTone(150, 0.1, "sine", 0.04);
+        setStatus("Need 1 Wood to craft a Torch.");
+        return;
+      }
+      player.wood -= 1;
+      player.torches += 1;
+      player.warmth = Math.min(100, player.warmth + 25);
+      playTone(490, 0.11, "triangle", 0.05);
+      setStatus("Crafted Torch (+25 Warmth & wider night visibility).");
+      updateHud();
+    }
+
+    function craftSnare() {
+      if (gameOver) return;
+      if (player.wood < 2) {
+        playTone(150, 0.1, "sine", 0.04);
+        setStatus("Need 2 Wood to set a Snare.");
+        return;
+      }
+      if (snares.length >= 4) {
+        setStatus("Max 4 active Snares.");
+        return;
+      }
+      player.wood -= 2;
+      player.snareCount += 1;
+      snares.push({
+        x: player.x,
+        y: player.y,
+        timer: 14,
+      });
+      playTone(390, 0.11, "square", 0.04);
+      setStatus("Set a Snare (traps food & slows prowlers).");
+      updateHud();
+    }
+
+    function craftWard() {
+      if (gameOver) return;
+      if (player.wood < 3) {
+        playTone(150, 0.1, "sine", 0.04);
+        setStatus("Need 3 Wood to upgrade Camp Ward.");
+        return;
+      }
+      if (player.wardLevel >= 3) {
+        setStatus("Camp Ward is already Max Level 3.");
+        return;
+      }
+      player.wood -= 3;
+      player.wardLevel += 1;
+      playTone(540, 0.14, "triangle", 0.06);
+      setStatus(`Camp Ward upgraded to Level ${player.wardLevel} (wider fire & predator ward).`);
+      updateHud();
+    }
+
+    function recruitCompanion() {
+      if (gameOver) return;
+      if (packMembers.length >= 3) {
+        setStatus("Pack is full (3 companions max).");
+        return;
+      }
+      if (player.food < 2) {
+        playTone(150, 0.1, "sine", 0.04);
+        setStatus("Need 2 Food to recruit a pack companion.");
+        return;
+      }
+      player.food -= 2;
+      const member = createPackMember(packMembers.length, player.x, player.y);
+      packMembers.push(member);
+      playTone(587, 0.12, "triangle", 0.05);
+      setStatus(`${member.role} joined the pack (${member.perkLabel})!`);
+      updateHud();
+    }
+
+    function triggerAction() {
+      if (gameOver) {
+        resetGame();
+        return;
+      }
+
+      const perks = getPackPerks(packMembers);
+      const distFire = Math.hypot(player.x - fire.x, player.y - fire.y);
+
+      if (distFire < 58) {
+        if (player.wood > 0) {
+          player.wood -= 1;
+          player.warmth = Math.min(100, player.warmth + 35);
+          playTone(220, 0.12, "sawtooth", 0.05);
+          setStatus("Fed the campfire (+35 Warmth).");
+        } else if (player.food > 0) {
+          player.food -= 1;
+          player.hunger = Math.min(100, player.hunger + 30);
+          playTone(330, 0.1, "triangle", 0.05);
+          setStatus("Ate rations by the fire (+30 Hunger).");
+        } else {
+          playTone(150, 0.1, "sine", 0.04);
+          setStatus("No wood or food in pack.");
+        }
+        updateHud();
+        return;
+      }
+
+      for (const res of resources) {
+        if (res.cooldown > 0) continue;
+        const d = Math.hypot(player.x - res.x, player.y - res.y);
+        if (d < 46) {
+          const totalGain = res.amount + perks.gatherBonus;
+          if (res.type === "wood") {
+            player.wood += totalGain;
+            playTone(190, 0.09, "square", 0.04);
+            setStatus(`Gathered +${totalGain} Wood.`);
+          } else {
+            player.food += totalGain;
+            playTone(520, 0.09, "triangle", 0.05);
+            setStatus(`Foraged +${totalGain} Food.`);
+          }
+          res.cooldown = 16;
+          res.amount = 1 + Math.floor(Math.random() * 2);
+          updateHud();
+          return;
+        }
+      }
+
+      if (player.food > 0 && player.hunger < 95) {
+        player.food -= 1;
+        player.hunger = Math.min(100, player.hunger + 30);
+        playTone(350, 0.09, "triangle", 0.05);
+        setStatus("Ate food (+30 Hunger).");
+        updateHud();
+      }
+    }
+
+    function spawnPredator() {
+      const edge = Math.floor(Math.random() * 4);
+      let x = 20, y = 20;
+      if (edge === 0) { x = Math.random() * canvas.width; y = 16; } 
+      else if (edge === 1) { x = Math.random() * canvas.width; y = canvas.height - 16; } 
+      else if (edge === 2) { x = 16; y = Math.random() * canvas.height; } 
+      else { x = canvas.width - 16; y = Math.random() * canvas.height; }
+
+      predators.push({
+        x,
+        y,
+        r: 10,
+        speed: 78 + Math.min(45, day * 6),
+        attackCooldown: 0,
+      });
+      playTone(145, 0.16, "sawtooth", 0.05);
+      setStatus("A night prowler entered the woods!", 2.5);
+    }
+
+    function saveGame() {
+      try {
+        const payload = {
+          player,
+          packMembers,
+          snares,
+          predators,
+          timeElapsed,
+          day,
+        };
+        localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+        if (day > bestDay) {
+          bestDay = day;
+          localStorage.setItem(BEST_KEY, String(bestDay));
+        }
+        playTone(520, 0.09, "sine", 0.05);
+        setStatus(`Saved run (Day ${day}) to browser storage.`);
+        updateHud();
+      } catch (_) {
+        setStatus("Could not save game.");
+      }
+    }
+
+    function loadGame() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) {
+          setStatus("No saved run found.");
+          return;
+        }
+        const data = JSON.parse(raw);
+        player = {
+          torches: 0,
+          snareCount: 0,
+          wardLevel: 0,
+          ...data.player,
+        };
+        packMembers = Array.isArray(data.packMembers) ? data.packMembers : [];
+        snares = Array.isArray(data.snares) ? data.snares : [];
+        predators = Array.isArray(data.predators) ? data.predators : [];
+        timeElapsed = Number(data.timeElapsed || 0);
+        day = Number(data.day || 1);
+        gameOver = false;
+        playTone(600, 0.1, "triangle", 0.05);
+        setStatus(`Loaded saved run (Day ${day}).`);
+        updateHud();
+      } catch (_) {
+        setStatus("Saved data was unreadable.");
+      }
+    }
+
+    function getDayCycleInfo() {
+      const dayLength = 48;
+      const cyclePos = (timeElapsed % dayLength) / dayLength;
+      const isNight = cyclePos >= 0.62;
+      return { isNight, cyclePos };
+    }
+
+    function updateHud() {
+      ui.warmthBar.style.width = `${Math.max(0, player.warmth)}%`;
+      ui.hungerBar.style.width = `${Math.max(0, player.hunger)}%`;
+      ui.staminaBar.style.width = `${Math.max(0, player.stamina)}%`;
+      ui.warmthVal.textContent = `${Math.round(player.warmth)}%`;
+      ui.hungerVal.textContent = `${Math.round(player.hunger)}%`;
+      ui.staminaVal.textContent = `${Math.round(player.stamina)}%`;
+      ui.dayVal.textContent = day;
+      ui.threatVal.textContent = predators.length;
+      ui.woodVal.textContent = player.wood;
+      ui.foodVal.textContent = player.food;
+      ui.bestVal.textContent = bestDay;
+      ui.gearSummary.textContent = `Torch: ${player.torches}, Snares: ${snares.length}, Ward Lv.${player.wardLevel}`;
+      ui.packCount.textContent = packMembers.length;
+      ui.packPerks.textContent = formatPackSummary(packMembers);
+    }
+
+    function update(dt) {
+      if (gameOver) return;
+
+      timeElapsed += dt;
+      const newDay = 1 + Math.floor(timeElapsed / 48);
+      if (newDay > day) {
+        day = newDay;
+        if (day > bestDay) {
+          bestDay = day;
+          localStorage.setItem(BEST_KEY, String(bestDay));
+        }
+        playTone(660, 0.16, "triangle", 0.06);
+        setStatus(`Survived into Day ${day}!`, 2.5);
+      }
+
+      const { isNight } = getDayCycleInfo();
+      ui.phaseVal.textContent = isNight ? "Night" : "Day";
+
+      if (statusTimer > 0) {
+        statusTimer -= dt;
+        if (statusTimer <= 0) statusMsg = "";
+      }
+
+      for (const res of resources) {
+        if (res.cooldown > 0) {
+          res.cooldown = Math.max(0, res.cooldown - dt);
+        }
+      }
+
+      // Snares passively catch small game
+      for (const sn of snares) {
+        sn.timer -= dt;
+        if (sn.timer <= 0) {
+          sn.timer = 16;
+          player.food += 1;
+          setStatus("A snare caught +1 Food.");
+        }
+      }
+
+      // Night predator spawns & day dispersal
+      if (isNight) {
+        spawnTimer -= dt;
+        const maxPredators = Math.min(4, 1 + Math.floor(day / 2));
+        if (spawnTimer <= 0 && predators.length < maxPredators) {
+          spawnPredator();
+          spawnTimer = Math.max(9, 16 - day);
+        }
+      } else {
+        spawnTimer = 6;
+        if (predators.length > 0) {
+          predators = [];
+          setStatus("Dawn broke; night prowlers retreated.");
+        }
+      }
+
+      const perks = getPackPerks(packMembers);
+      const campRadius = getCampRadius();
+
+      let dx = 0, dy = 0;
+      if (keys["w"] || keys["arrowup"]) dy -= 1;
+      if (keys["s"] || keys["arrowdown"]) dy += 1;
+      if (keys["a"] || keys["arrowleft"]) dx -= 1;
+      if (keys["d"] || keys["arrowright"]) dx += 1;
+
+      const moving = dx !== 0 || dy !== 0;
+      const wantsSprint = (keys["shift"] || false) && moving && player.stamina > 4;
+
+      if (moving) {
+        const len = Math.hypot(dx, dy);
+        dx /= len;
+        dy /= len;
+        const mult = wantsSprint ? 1.55 : 1.0;
+        player.x = Math.max(player.r + 8, Math.min(canvas.width - player.r - 8, player.x + dx * player.speed * mult * dt));
+        player.y = Math.max(player.r + 8, Math.min(canvas.height - player.r - 8, player.y + dy * player.speed * mult * dt));
+        player.stamina = wantsSprint
+          ? Math.max(0, player.stamina - 22 * dt)
+          : Math.max(0, player.stamina - 3 * dt);
+      } else {
+        player.stamina = Math.min(100, player.stamina + (16 + perks.staminaRegenBonus) * dt);
+      }
+
+      packMembers.forEach((dog, idx) => {
+        const slotAngle = idx * 1.15 + 0.6;
+        const targetX = player.x + Math.cos(slotAngle) * 34;
+        const targetY = player.y + Math.sin(slotAngle) * 34;
+        const tdx = targetX - dog.x;
+        const tdy = targetY - dog.y;
+        const dist = Math.hypot(tdx, tdy);
+        if (dist > 6) {
+          const step = Math.min(dist, dog.speed * dt);
+          dog.x += (tdx / dist) * step;
+          dog.y += (tdy / dist) * step;
+        }
+        dog.forageTimer -= dt;
+        if (dog.forageTimer <= 0) {
+          dog.forageTimer = 11;
+          if (Math.random() < 0.5) {
+            player.food += 1;
+            setStatus(`${dog.role} sniffed out +1 Food.`);
+          } else {
+            player.wood += 1;
+            setStatus(`${dog.role} dragged back +1 Wood.`);
+          }
+        }
+      });
+
+      // Predator movement & attacks
+      for (let i = predators.length - 1; i >= 0; i--) {
+        const p = predators[i];
+        if (p.attackCooldown > 0) p.attackCooldown = Math.max(0, p.attackCooldown - dt);
+
+        const distFire = Math.hypot(p.x - fire.x, p.y - fire.y);
+        const wardDeterRadius = campRadius + player.wardLevel * 18;
+        if (player.wardLevel > 0 && distFire < wardDeterRadius) {
+          // Pushed away from warded camp
+          const awayX = p.x - fire.x;
+          const awayY = p.y - fire.y;
+          const awayLen = Math.hypot(awayX, awayY) || 1;
+          p.x += (awayX / awayLen) * p.speed * 0.85 * dt;
+          p.y += (awayY / awayLen) * p.speed * 0.85 * dt;
+          continue;
+        }
+
+        // Check snare slow/capture
+        let trapped = false;
+        for (let s = snares.length - 1; s >= 0; s--) {
+          if (Math.hypot(p.x - snares[s].x, p.y - snares[s].y) < 22) {
+            snares.splice(s, 1);
+            predators.splice(i, 1);
+            playTone(300, 0.12, "triangle", 0.05);
+            setStatus("A prowler tripped a snare and fled!");
+            trapped = true;
+            break;
+          }
+        }
+        if (trapped) continue;
+
+        const pdx = player.x - p.x;
+        const pdy = player.y - p.y;
+        const pdist = Math.hypot(pdx, pdy) || 1;
+        p.x += (pdx / pdist) * p.speed * dt;
+        p.y += (pdy / pdist) * p.speed * dt;
+
+        if (pdist < player.r + p.r + 6 && p.attackCooldown <= 0) {
+          p.attackCooldown = 1.6;
+          const mit = Math.min(0.65, perks.defenseBonus + packMembers.length * 0.08);
+          const dmg = Math.max(4, Math.round(14 * (1 - mit)));
+          player.warmth = Math.max(0, player.warmth - dmg);
+          player.hunger = Math.max(0, player.hunger - Math.round(dmg * 0.6));
+          playTone(120, 0.14, "sawtooth", 0.06);
+          setStatus(`Prowler attacked! (-${dmg} Warmth)`);
+        }
+      }
+
+      const nearFire = Math.hypot(player.x - fire.x, player.y - fire.y) < campRadius;
+      if (nearFire) {
+        player.warmth = Math.min(100, player.warmth + (isNight ? 8.5 : 12) * dt);
+      } else {
+        const torchBonus = player.torches > 0 ? 0.15 : 0;
+        const baseChill = isNight ? 5.2 : 2.1;
+        const chillRate = baseChill * (1 - Math.min(0.7, perks.chillReduction + torchBonus));
+        player.warmth = Math.max(0, player.warmth - chillRate * dt);
+      }
+
+      player.hunger = Math.max(0, player.hunger - (isNight ? 2.4 : 1.9) * dt);
+
+      if (player.warmth <= 0 || player.hunger <= 0) {
+        gameOver = true;
+        playTone(130, 0.35, "sawtooth", 0.06);
+        setStatus(player.warmth <= 0 ? "Froze in the wilds." : "Starved in the wilds.", 999);
+      }
+
+      updateHud();
+    }
+
+    function draw() {
+      const { isNight } = getDayCycleInfo();
+      const campRadius = getCampRadius();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = isNight ? "#0d1611" : "#18261c";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Campfire warmth zone
+      const grad = ctx.createRadialGradient(fire.x, fire.y, 10, fire.x, fire.y, campRadius);
+      grad.addColorStop(0, "rgba(245, 158, 11, 0.25)");
+      grad.addColorStop(1, "rgba(245, 158, 11, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(fire.x, fire.y, campRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Camp Ward perimeter ring if crafted
+      if (player.wardLevel > 0) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(167, 243, 208, 0.28)";
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(fire.x, fire.y, campRadius + player.wardLevel * 18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Campfire
+      ctx.fillStyle = "#78350f";
+      ctx.beginPath();
+      ctx.arc(fire.x, fire.y, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#fb923c";
+      ctx.beginPath();
+      ctx.arc(fire.x, fire.y - 2, 8 + Math.sin(timeElapsed * 12) * 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Snares
+      for (const sn of snares) {
+        ctx.strokeStyle = "#d6d3d1";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(sn.x, sn.y, 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Resources
+      for (const res of resources) {
+        ctx.save();
+        if (res.cooldown > 0) ctx.globalAlpha = 0.28;
+        ctx.fillStyle = res.type === "wood" ? "#854d0e" : "#dc2626";
+        ctx.beginPath();
+        ctx.arc(res.x, res.y, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#e6ece6";
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(res.type === "wood" ? "W" : "F", res.x, res.y + 4);
+        ctx.restore();
+      }
+
+      // Pack companions
+      for (const dog of packMembers) {
+        ctx.fillStyle = dog.color;
+        ctx.beginPath();
+        ctx.arc(dog.x, dog.y, dog.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#0d120f";
+        ctx.font = "bold 9px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(dog.role[0], dog.x, dog.y + 3);
+      }
+
+      // Night predators
+      for (const p of predators) {
+        ctx.fillStyle = "#f43f5e";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff1f2";
+        ctx.font = "bold 10px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("!", p.x, p.y + 3.5);
+      }
+
+      // Player
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Night visibility / torch glow polish
+      if (isNight) {
+        ctx.save();
+        ctx.fillStyle = "rgba(3, 7, 13, 0.45)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const lightRadius = 62 + player.torches * 36;
+        const pGrad = ctx.createRadialGradient(player.x, player.y, 6, player.x, player.y, lightRadius);
+        pGrad.addColorStop(0, "rgba(254, 240, 138, 0.22)");
+        pGrad.addColorStop(1, "rgba(254, 240, 138, 0)");
+        ctx.fillStyle = pGrad;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, lightRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (statusMsg) {
+        ctx.fillStyle = "rgba(15, 23, 18, 0.88)";
+        ctx.fillRect(16, canvas.height - 42, canvas.width - 32, 28);
+        ctx.fillStyle = "#f3f4f6";
+        ctx.font = "13px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(statusMsg, 26, canvas.height - 23);
+      }
+
+      if (gameOver) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 26px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`Run Ended on Day ${day}`, canvas.width / 2, canvas.height / 2 - 14);
+        ctx.font = "15px system-ui, sans-serif";
+        ctx.fillText("Press Space, Click, or Restart to try again", canvas.width / 2, canvas.height / 2 + 16);
+      }
+    }
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    resetGame();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
