@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Browser PGP Encrypt / Decrypt</title>
+  <style>
+    :root {
+      --bg: #121417;
+      --panel: #1b1f24;
+      --text: #e6edf3;
+      --muted: #9aa5b1;
+      --border: #2f363d;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --danger: #f87171;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.5rem;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 760px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 0.9rem;
+      margin-bottom: 6px;
+    }
+    textarea, input[type="password"], input[type="text"] {
+      width: 100%;
+      background: #0d1013;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      resize: vertical;
+    }
+    textarea { min-height: 130px; }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: #2a3038;
+      color: var(--text);
+    }
+    button.secondary:hover { background: #363e48; }
+    .status {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      min-height: 1.2em;
+    }
+    .ok { color: var(--ok); }
+    .err { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>PGP Encrypt &amp; Decrypt</h1>
+    <p class="sub">Runs locally in your browser via OpenPGP.js. No server uploads.</p>
+
+    <div class="card">
+      <label for="messageInput">Message / Ciphertext</label>
+      <textarea id="messageInput" placeholder="Paste plaintext to encrypt, or paste a -----BEGIN PGP MESSAGE----- block to decrypt..."></textarea>
+
+      <div class="row">
+        <button id="encryptBtn" type="button">Encrypt Message</button>
+        <button id="decryptBtn" type="button" class="secondary">Decrypt Message</button>
+        <button id="copyOutputBtn" type="button" class="secondary">Copy Output</button>
+        <button id="clearBtn" type="button" class="secondary">Clear All</button>
+      </div>
+      <div id="statusMsg" class="status"></div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <label for="publicKeyInput">Recipient Public Key (for Encrypting)</label>
+        <textarea id="publicKeyInput" placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----&#10;...&#10;-----END PGP PUBLIC KEY BLOCK-----"></textarea>
+      </div>
+
+      <div class="card">
+        <label for="privateKeyInput">Your Private Key (for Decrypting)</label>
+        <textarea id="privateKeyInput" placeholder="-----BEGIN PGP PRIVATE KEY BLOCK-----&#10;...&#10;-----END PGP PRIVATE KEY BLOCK-----"></textarea>
+        <div style="margin-top: 10px;">
+          <label for="passphraseInput">Private Key Passphrase (leave blank if unencrypted)</label>
+          <input id="passphraseInput" type="password" placeholder="Enter passphrase" autocomplete="off" />
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label for="outputBox">Result</label>
+      <textarea id="outputBox" readonly placeholder="Encrypted PGP block or decrypted text will appear here..."></textarea>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as openpgp from 'https://esm.sh/openpgp@5.11.0';
+
+    const messageInput = document.getElementById('messageInput');
+    const publicKeyInput = document.getElementById('publicKeyInput');
+    const privateKeyInput = document.getElementById('privateKeyInput');
+    const passphraseInput = document.getElementById('passphraseInput');
+    const outputBox = document.getElementById('outputBox');
+    const statusMsg = document.getElementById('statusMsg');
+
+    function setStatus(text, isError = false) {
+      statusMsg.textContent = text;
+      statusMsg.className = 'status ' + (isError ? 'err' : 'ok');
+    }
+
+    document.getElementById('encryptBtn').addEventListener('click', async () => {
+      try {
+        const text = messageInput.value;
+        const pubKeyArmored = publicKeyInput.value.trim();
+
+        if (!text.trim()) {
+          setStatus('Enter a message to encrypt first.', true);
+          return;
+        }
+        if (!pubKeyArmored) {
+          setStatus('Paste a recipient public key first.', true);
+          return;
+        }
+
+        setStatus('Encrypting...');
+        const encryptionKeys = await openpgp.readKey({ armoredKey: pubKeyArmored });
+        const encrypted = await openpgp.encrypt({
+          message: await openpgp.createMessage({ text }),
+          encryptionKeys
+        });
+
+        outputBox.value = encrypted;
+        setStatus('Message encrypted.');
+      } catch (err) {
+        outputBox.value = '';
+        setStatus('Encryption failed: ' + err.message, true);
+      }
+    });
+
+    document.getElementById('decryptBtn').addEventListener('click', async () => {
+      try {
+        const armoredMessage = messageInput.value.trim();
+        const privKeyArmored = privateKeyInput.value.trim();
+        const passphrase = passphraseInput.value;
+
+        if (!armoredMessage) {
+          setStatus('Paste a PGP encrypted message to decrypt.', true);
+          return;
+        }
+        if (!privKeyArmored) {
+          setStatus('Paste your private key first.', true);
+          return;
+        }
+
+        setStatus('Decrypting...');
+        const privateKeyObj = await openpgp.readPrivateKey({ armoredKey: privKeyArmored });
+        const decryptedKey = passphrase
+          ? await openpgp.decryptKey({ privateKey: privateKeyObj, passphrase })
+          : privateKeyObj;
+
+        const message = await openpgp.readMessage({ armoredMessage });
+        const { data: decrypted } = await openpgp.decrypt({
+          message,
+          decryptionKeys: decryptedKey
+        });
+
+        outputBox.value = decrypted;
+        setStatus('Message decrypted.');
+      } catch (err) {
+        outputBox.value = '';
+        setStatus('Decryption failed: ' + err.message, true);
+      }
+    });
+
+    document.getElementById('copyOutputBtn').addEventListener('click', async () => {
+      if (!outputBox.value) {
+        setStatus('Nothing in the result box to copy.', true);
+        return;
+      }
+      await navigator.clipboard.writeText(outputBox.value);
+      setStatus('Result copied to clipboard.');
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      messageInput.value = '';
+      passphraseInput.value = '';
+      outputBox.value = '';
+      statusMsg.textContent = '';
+    });
+  </script>
+</body>
+</html>
