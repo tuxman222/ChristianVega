@@ -1,0 +1,1817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Joe the Dumbass: The Donut Chase</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================================
+       THEME & LAYOUT TOKENS
+       Warm frontier diner + arcade cabinet aesthetic with mobile-first sizing.
+       ========================================================================= */
+    :root {
+      --bg-deep: #140f0c;
+      --bg-elevated: #211812;
+      --bg-card: rgba(33, 24, 18, 0.92);
+      --border-warm: rgba(251, 191, 36, 0.24);
+      --border-strong: rgba(251, 191, 36, 0.48);
+      --text-main: #fffbeb;
+      --text-muted: #d6c3a5;
+      --accent-gold: #f59e0b;
+      --accent-amber: #fbbf24;
+      --accent-icing: #f472b6;
+      --accent-mint: #34d399;
+      --accent-danger: #fb7185;
+      --shadow-soft: 0 14px 36px rgba(0, 0, 0, 0.45);
+      --font-display: 'Fredoka', system-ui, -apple-system, sans-serif;
+      --font-ui: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at 20% 0%, rgba(245, 158, 11, 0.14), transparent 45%),
+        radial-gradient(circle at 85% 15%, rgba(244, 114, 182, 0.12), transparent 42%),
+        var(--bg-deep);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      overflow-x: hidden;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 12px 14px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* =========================================================================
+       TOP HEADER & MODE SWITCHER
+       ========================================================================= */
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-warm);
+      border-radius: 18px;
+      padding: 12px 16px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, #fbbf24, #d97706);
+      color: #1c120b;
+      display: grid;
+      place-items: center;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 1.25rem;
+      box-shadow: inset 0 2px 0 rgba(255,255,255,0.45), 0 4px 12px rgba(217, 119, 6, 0.35);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.2rem, 3vw, 1.55rem);
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      line-height: 1.1;
+      color: var(--accent-amber);
+    }
+
+    .brand-sub {
+      margin: 2px 0 0;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .controls-cluster {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: #120d0a;
+      padding: 4px;
+      border-radius: 14px;
+      border: 1px solid var(--border-warm);
+      gap: 4px;
+    }
+
+    .mode-btn, .utility-btn {
+      font-family: var(--font-ui);
+      font-weight: 700;
+      font-size: 0.85rem;
+      border: none;
+      border-radius: 11px;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+    }
+
+    .mode-btn {
+      padding: 8px 13px;
+      background: transparent;
+      color: var(--text-muted);
+    }
+
+    .mode-btn.active {
+      background: linear-gradient(180deg, #fcd34d, #f59e0b);
+      color: #1c120b;
+      box-shadow: 0 3px 10px rgba(245, 158, 11, 0.32);
+    }
+
+    .mode-btn:hover:not(.active) {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .utility-btn {
+      padding: 9px 13px;
+      background: #2c2018;
+      color: var(--text-main);
+      border: 1px solid var(--border-warm);
+      box-shadow: 0 3px 0 #120c08;
+    }
+
+    .utility-btn:hover {
+      background: #39291f;
+      border-color: var(--border-strong);
+    }
+
+    .utility-btn:active, .mode-btn:active {
+      transform: translateY(1px);
+    }
+
+    /* =========================================================================
+       HUD / STATS BAR
+       ========================================================================= */
+    .hud-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 620px) {
+      .hud-strip {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .hud-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-warm);
+      border-radius: 15px;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
+
+    .hud-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .hud-value {
+      font-family: var(--font-display);
+      font-size: clamp(1.15rem, 2.8vw, 1.5rem);
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.15;
+    }
+
+    .hud-value.gold { color: var(--accent-amber); }
+    .hud-value.mint { color: var(--accent-mint); }
+    .hud-value.rose { color: var(--accent-danger); }
+
+    /* =========================================================================
+       GAME STAGE WRAPPER & RESPONSIVE CANVAS
+       ========================================================================= */
+    .stage-frame {
+      position: relative;
+      width: 100%;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 2px solid var(--border-strong);
+      background: #0d0907;
+      box-shadow: var(--shadow-soft), 0 0 0 1px rgba(255,255,255,0.04) inset;
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .overlay-banner {
+      position: absolute;
+      inset: 0;
+      background: rgba(14, 10, 7, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 10;
+      transition: opacity 0.2s ease;
+    }
+
+    .overlay-banner.hidden {
+      display: none;
+    }
+
+    .overlay-card {
+      max-width: 440px;
+      width: 100%;
+      background: linear-gradient(180deg, #271c15, #19120d);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 22px 20px;
+      text-align: center;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.65);
+    }
+
+    .overlay-title {
+      margin: 0 0 8px;
+      font-family: var(--font-display);
+      font-size: clamp(1.45rem, 4vw, 1.9rem);
+      color: var(--accent-amber);
+    }
+
+    .overlay-copy {
+      margin: 0 0 16px;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+      line-height: 1.48;
+    }
+
+    .primary-cta {
+      font-family: var(--font-display);
+      font-size: 1.08rem;
+      font-weight: 700;
+      padding: 12px 24px;
+      border-radius: 14px;
+      border: none;
+      cursor: pointer;
+      background: linear-gradient(180deg, #fde047, #f59e0b);
+      color: #1a1109;
+      box-shadow: 0 5px 0 #b45309, 0 10px 22px rgba(245, 158, 11, 0.35);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .primary-cta:hover {
+      filter: brightness(1.05);
+    }
+
+    .primary-cta:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #b45309, 0 5px 12px rgba(245, 158, 11, 0.25);
+    }
+
+    /* =========================================================================
+       TOUCH / CLICK ARCADE CONTROLS
+       ========================================================================= */
+    .touch-deck {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-warm);
+      border-radius: 18px;
+      padding: 14px 16px;
+      box-shadow: var(--shadow-soft);
+    }
+
+    .dpad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 54px);
+      grid-template-rows: repeat(2, 54px);
+      gap: 8px;
+      user-select: none;
+    }
+
+    .pad-btn {
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      background: linear-gradient(180deg, #32241a, #211710);
+      color: var(--text-main);
+      font-family: var(--font-display);
+      font-size: 1.2rem;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #120c08;
+      touch-action: none;
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+
+    .pad-btn:active, .pad-btn.pressed {
+      transform: translateY(3px);
+      background: linear-gradient(180deg, #f59e0b, #d97706);
+      color: #1a1109;
+      box-shadow: 0 1px 0 #92400e;
+    }
+
+    .pad-up { grid-column: 2; grid-row: 1; }
+    .pad-left { grid-column: 1; grid-row: 2; }
+    .pad-down { grid-column: 2; grid-row: 2; }
+    .pad-right { grid-column: 3; grid-row: 2; }
+
+    .action-cluster {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      flex: 1;
+      min-width: 190px;
+    }
+
+    @media (max-width: 540px) {
+      .touch-deck {
+        justify-content: center;
+      }
+      .action-cluster {
+        align-items: center;
+        width: 100%;
+      }
+    }
+
+    .jump-btn {
+      padding: 14px 22px;
+      border-radius: 16px;
+      border: 1px solid rgba(254, 240, 138, 0.55);
+      background: linear-gradient(180deg, #fb7185, #e11d48);
+      color: #fff;
+      font-family: var(--font-display);
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 0 #881337, 0 8px 18px rgba(225, 29, 72, 0.3);
+      touch-action: none;
+      transition: transform 0.08s ease;
+    }
+
+    .jump-btn:active, .jump-btn.pressed {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #881337;
+    }
+
+    .help-caption {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      text-align: right;
+    }
+
+    @media (max-width: 540px) {
+      .help-caption {
+        text-align: center;
+      }
+    }
+
+    .status-toast {
+      min-height: 20px;
+      font-size: 0.82rem;
+      color: var(--accent-amber);
+      font-weight: 600;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header Bar with Mode Switcher & Audio/Restart Actions -->
+    <header class="top-bar">
+      <div class="brand-block">
+        <div class="brand-badge" aria-hidden="true">JD</div>
+        <div>
+          <h1 class="brand-title">Joe the Dumbass: The Donut Chase</h1>
+          <p class="brand-sub">Scurrying leg-donuts • "Help me! Help me!" • Scroller &amp; Maze</p>
+        </div>
+      </div>
+
+      <div class="controls-cluster">
+        <div class="mode-switch" role="group" aria-label="Game Mode">
+          <button type="button" id="modeScrollerBtn" class="mode-btn active">2D Scroller</button>
+          <button type="button" id="modeMazeBtn" class="mode-btn">Pac-Man Maze</button>
+        </div>
+        <button type="button" id="soundToggleBtn" class="utility-btn" aria-pressed="false">Sound: ON</button>
+        <button type="button" id="restartBtn" class="utility-btn">Restart</button>
+      </div>
+    </header>
+
+    <!-- Live HUD Readouts -->
+    <section class="hud-strip" aria-label="Game Stats">
+      <div class="hud-card">
+        <span class="hud-label">Score</span>
+        <span id="scoreVal" class="hud-value gold">0</span>
+      </div>
+      <div class="hud-card">
+        <span class="hud-label">Best</span>
+        <span id="bestVal" class="hud-value">0</span>
+      </div>
+      <div class="hud-card">
+        <span class="hud-label" id="timerOrPelletLabel">Time Left</span>
+        <span id="timerOrPelletVal" class="hud-value mint">60s</span>
+      </div>
+      <div class="hud-card">
+        <span class="hud-label">Belly Fuel / Lives</span>
+        <span id="livesVal" class="hud-value rose">3</span>
+      </div>
+    </section>
+
+    <!-- Main Playable Canvas Stage -->
+    <main class="stage-frame" id="stageFrame">
+      <canvas id="gameCanvas" aria-label="Cowboy Gut arcade playfield"></canvas>
+
+      <div id="overlayBanner" class="overlay-banner">
+        <div class="overlay-card">
+          <h2 id="overlayTitle" class="overlay-title">Joe the Dumbass Rides Again!</h2>
+          <p id="overlayCopy" class="overlay-copy">
+            Chase down scuttling leg-donuts across the dusty diner trail! Get close or chase them to hear <strong>"Help me! Help me!"</strong> before they escape or drain your belly fuel.
+          </p>
+          <button type="button" id="startPlayBtn" class="primary-cta">Start Chasing</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Touch / Click Controls & Keyboard Hint -->
+    <section class="touch-deck" aria-label="On-screen controls">
+      <div class="dpad-grid">
+        <button type="button" class="pad-btn pad-up" data-dir="up" aria-label="Move Up">▲</button>
+        <button type="button" class="pad-btn pad-left" data-dir="left" aria-label="Move Left">◀</button>
+        <button type="button" class="pad-btn pad-down" data-dir="down" aria-label="Move Down">▼</button>
+        <button type="button" class="pad-btn pad-right" data-dir="right" aria-label="Move Right">▶</button>
+      </div>
+
+      <div class="action-cluster">
+        <button type="button" id="jumpActionBtn" class="jump-btn">HOP / DASH (Space)</button>
+        <div id="modeHintText" class="help-caption">
+          Arrows / WASD to run &amp; steer • Space / W / Up to hop over crates &amp; grab high donuts
+        </div>
+      </div>
+    </section>
+
+    <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+         1. WEB AUDIO RETRO SOUND ENGINE (NO EXTERNAL AUDIO FILES)
+         ===================================================================== */
+      const SoundFX = (() => {
+        let ctx = null;
+        let muted = false;
+
+        function ensureContext() {
+          if (muted) return null;
+          if (!ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              ctx = new AudioCtx();
+            }
+          }
+          if (ctx && ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+          }
+          return ctx;
+        }
+
+        function tone(freq, endFreq, duration, type = 'triangle', gainPeak = 0.08, delay = 0) {
+          const c = ensureContext();
+          if (!c) return;
+          const now = c.currentTime + delay;
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (endFreq && endFreq !== freq) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+          }
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(gainPeak, now + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        }
+
+        return {
+          setMuted(m) {
+            muted = Boolean(m);
+          },
+          isMuted() {
+            return muted;
+          },
+          unlock() {
+            ensureContext();
+          },
+          hop() {
+            tone(190, 410, 0.13, 'triangle', 0.07);
+          },
+          chomp() {
+            tone(520, 170, 0.09, 'square', 0.065);
+            tone(290, 120, 0.07, 'triangle', 0.06, 0.045);
+          },
+          helpSqueak() {
+            tone(740, 960, 0.07, 'sine', 0.045);
+            tone(880, 660, 0.08, 'sine', 0.045, 0.065);
+          },
+          powerPellet() {
+            tone(260, 520, 0.12, 'sawtooth', 0.06, 0);
+            tone(390, 780, 0.16, 'triangle', 0.07, 0.09);
+          },
+          ouch() {
+            tone(220, 75, 0.24, 'sawtooth', 0.08);
+          },
+          winFanfare() {
+            tone(440, 440, 0.1, 'triangle', 0.08, 0);
+            tone(554.37, 554.37, 0.1, 'triangle', 0.08, 0.11);
+            tone(659.25, 880, 0.24, 'triangle', 0.09, 0.22);
+          }
+        };
+      })();
+
+      /* =====================================================================
+         2. DOM REFERENCES & SHARED GAME STATE
+         ===================================================================== */
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const stageFrame = document.getElementById('stageFrame');
+
+      const scoreVal = document.getElementById('scoreVal');
+      const bestVal = document.getElementById('bestVal');
+      const timerOrPelletLabel = document.getElementById('timerOrPelletLabel');
+      const timerOrPelletVal = document.getElementById('timerOrPelletVal');
+      const livesVal = document.getElementById('livesVal');
+
+      const modeScrollerBtn = document.getElementById('modeScrollerBtn');
+      const modeMazeBtn = document.getElementById('modeMazeBtn');
+      const soundToggleBtn = document.getElementById('soundToggleBtn');
+      const restartBtn = document.getElementById('restartBtn');
+      const jumpActionBtn = document.getElementById('jumpActionBtn');
+      const modeHintText = document.getElementById('modeHintText');
+      const statusToast = document.getElementById('statusToast');
+
+      const overlayBanner = document.getElementById('overlayBanner');
+      const overlayTitle = document.getElementById('overlayTitle');
+      const overlayCopy = document.getElementById('overlayCopy');
+      const startPlayBtn = document.getElementById('startPlayBtn');
+
+      const BEST_SCORE_KEY = 'cowboy_gut_donut_best_v1';
+      let bestScore = 0;
+      try {
+        bestScore = parseInt(localStorage.getItem(BEST_SCORE_KEY) || '0', 10) || 0;
+      } catch (_) {
+        bestScore = 0;
+      }
+      bestVal.textContent = String(bestScore);
+
+      const state = {
+        mode: 'scroller', // 'scroller' | 'maze'
+        phase: 'title',   // 'title' | 'playing' | 'gameover' | 'victory'
+        score: 0,
+        lives: 3,
+        timeLeft: 60,
+        elapsed: 0,
+        worldScrollX: 0,
+        invulnTimer: 0,
+        powerTimer: 0,
+        floatingTexts: [],
+        particles: [],
+        helpCooldown: 0
+      };
+
+      const input = {
+        up: false,
+        down: false,
+        left: false,
+        right: false,
+        jumpQueued: false
+      };
+
+      // Logical canvas dimensions (updated dynamically on resize)
+      let viewW = 900;
+      let viewH = 480;
+
+      /* =====================================================================
+         3. PAC-MAN MAZE LAYOUT DEFINITION
+         Legend:
+           # = Diner / Canyon Wall
+           . = Sprinkle Pellet
+           o = Big Coffee/Glaze Power Pellet (makes donuts panic!)
+           _ = Donut Spawn Gate / Corridor
+         ===================================================================== */
+      const MAZE_TEMPLATE = [
+        '###################',
+        '#o...#.......#...o#',
+        '#.###.###.###.###.#',
+        '#.................#',
+        '#.###.#.#####.#.###',
+        '#.....#...#...#...#',
+        '#####.###_###.#####',
+        '    #.#.....#.#    ',
+        '#####.#.##..#.#####',
+        '#........#........#',
+        '#####.#.###.#.#####',
+        '    #.#.....#.#    ',
+        '#####.#.#####.#####',
+        '#o.......#.......o#',
+        '#.###.###.###.###.#',
+        '#...#.....#.....#.#',
+        '###.#.#.#####.#.###',
+        '#.....#...#...#...#',
+        '#.#######.#######.#',
+        '#.................#',
+        '###################'
+      ];
+
+      const MAZE_ROWS = MAZE_TEMPLATE.length;
+      const MAZE_COLS = MAZE_TEMPLATE[0].length;
+      let mazeGrid = [];
+      let totalPellets = 0;
+
+      function buildMazeGrid() {
+        mazeGrid = [];
+        totalPellets = 0;
+        for (let r = 0; r < MAZE_ROWS; r++) {
+          const rowArr = [];
+          const line = MAZE_TEMPLATE[r];
+          for (let c = 0; c < MAZE_COLS; c++) {
+            const ch = line[c] || ' ';
+            if (ch === '.') totalPellets++;
+            if (ch === 'o') totalPellets++;
+            rowArr.push(ch);
+          }
+          mazeGrid.push(rowArr);
+        }
+      }
+
+      /* =====================================================================
+         4. ENTITIES: COWBOY GUT & SCUTTLING LEG-DONUTS
+         ===================================================================== */
+      const ICING_STYLES = [
+        { icing: '#f472b6', sprinkleA: '#fde047', sprinkleB: '#38bdf8' }, // Strawberry + sprinkles
+        { icing: '#fb923c', sprinkleA: '#fef08a', sprinkleB: '#a78bfa' }, // Maple / pumpkin glaze
+        { icing: '#38bdf8', sprinkleA: '#f472b6', sprinkleB: '#fde047' }, // Sky glaze
+        { icing: '#c084fc', sprinkleA: '#4ade80', sprinkleB: '#fb7185' }  // Berry glaze
+      ];
+
+      const cowboy = {
+        x: 160,
+        y: 320,
+        vx: 0,
+        vy: 0,
+        radius: 26,
+        facing: 1, // 1 = right, -1 = left
+        grounded: false,
+        legPhase: 0,
+        // Maze-specific cell & direction state
+        col: 9,
+        row: 19,
+        dir: { x: 0, y: 0 },
+        desiredDir: { x: 0, y: 0 },
+        pixelX: 0,
+        pixelY: 0,
+        // Progressive belly girth & body swell in Pac-Man Maze mode
+        mazeFatness: 0,
+        maxMazeFatness: 0.42
+      };
+
+      let donuts = [];
+      let crates = [];
+
+      function createDonut(index, x, y, opts = {}) {
+        const palette = ICING_STYLES[index % ICING_STYLES.length];
+        return {
+          id: index,
+          x,
+          y,
+          vx: opts.vx || -95,
+          vy: opts.vy || 0,
+          baseSpeed: opts.speed || (92 + (index % 3) * 18),
+          radius: 19,
+          legPhase: index * 1.4,
+          facing: -1,
+          icing: palette.icing,
+          sprinkleA: palette.sprinkleA,
+          sprinkleB: palette.sprinkleB,
+          shoutTimer: 0,
+          shoutCooldown: 0.4 + Math.random() * 0.8,
+          // Maze fields
+          col: opts.col || 9,
+          row: opts.row || 7,
+          dir: opts.dir || { x: -1, y: 0 },
+          pixelX: opts.pixelX || 0,
+          pixelY: opts.pixelY || 0,
+          panicked: false
+        };
+      }
+
+      function spawnFloatingText(text, x, y, color = '#fffbeb', scale = 1) {
+        state.floatingTexts.push({
+          text,
+          x,
+          y,
+          vy: -38 * scale,
+          life: 1.15,
+          maxLife: 1.15,
+          color,
+          scale
+        });
+      }
+
+      function spawnBurst(x, y, color, count = 8) {
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+          const speed = 55 + Math.random() * 110;
+          state.particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 35,
+            size: 3 + Math.random() * 3.5,
+            color,
+            life: 0.45 + Math.random() * 0.25
+          });
+        }
+      }
+
+      function triggerDonutHelp(donut, force = false) {
+        if (!force && donut.shoutCooldown > 0) return;
+        donut.shoutTimer = 1.25;
+        donut.shoutCooldown = 1.85;
+        spawnFloatingText('Help me! Help me!', donut.x, donut.y - 34, '#fef08a', 1);
+        if (state.helpCooldown <= 0 && state.phase === 'playing') {
+          SoundFX.helpSqueak();
+          state.helpCooldown = 0.65;
+        }
+      }
+
+      /* =====================================================================
+         5. MODE INITIALIZATION (2D SCROLLER & PAC-MAN MAZE)
+         ===================================================================== */
+      function getScrollerGroundY() {
+        return Math.round(viewH * 0.78);
+      }
+
+      function initScrollerMode() {
+        const groundY = getScrollerGroundY();
+        state.worldScrollX = 0;
+        state.timeLeft = 60;
+        state.powerTimer = 0;
+
+        cowboy.x = Math.min(180, viewW * 0.22);
+        cowboy.y = groundY;
+        cowboy.vx = 0;
+        cowboy.vy = 0;
+        cowboy.facing = 1;
+        cowboy.grounded = true;
+        cowboy.legPhase = 0;
+
+        crates = [];
+        for (let i = 0; i < 6; i++) {
+          crates.push({
+            worldX: 460 + i * 340,
+            width: 44,
+            height: 36
+          });
+        }
+
+        donuts = [];
+        const initialCount = 6;
+        for (let i = 0; i < initialCount; i++) {
+          const startX = viewW * 0.45 + i * 155;
+          const yJitter = (i % 2 === 0) ? 0 : -14;
+          const d = createDonut(i, startX, groundY + yJitter, {
+            speed: 88 + (i % 4) * 16,
+            vx: -(88 + (i % 4) * 16)
+          });
+          donuts.push(d);
+        }
+
+        timerOrPelletLabel.textContent = 'Time Left';
+        timerOrPelletVal.textContent = `${Math.ceil(state.timeLeft)}s`;
+        timerOrPelletVal.className = 'hud-value mint';
+        modeHintText.textContent = 'Arrows / WASD to run • Space / W / Up to hop over crates & reach airborne donuts';
+        statusToast.textContent = 'Tip: Chase donuts closely—they panic and shout "Help me! Help me!"';
+      }
+
+      function getMazeMetrics() {
+        const padTop = 8;
+        const padBottom = 8;
+        const availH = Math.max(260, viewH - padTop - padBottom);
+        const availW = Math.max(300, viewW - 16);
+        const tileSize = Math.floor(Math.min(availW / MAZE_COLS, availH / MAZE_ROWS));
+        const boardW = tileSize * MAZE_COLS;
+        const boardH = tileSize * MAZE_ROWS;
+        const offsetX = Math.floor((viewW - boardW) / 2);
+        const offsetY = Math.floor((viewH - boardH) / 2);
+        return { tileSize, boardW, boardH, offsetX, offsetY };
+      }
+
+      function isMazeWall(col, row) {
+        if (row < 0 || row >= MAZE_ROWS) return true;
+        if (col < 0 || col >= MAZE_COLS) return false; // side tunnel wrap
+        return mazeGrid[row][col] === '#';
+      }
+
+      function initMazeMode() {
+        buildMazeGrid();
+        state.powerTimer = 0;
+
+        const m = getMazeMetrics();
+        cowboy.col = 9;
+        cowboy.row = 19;
+        cowboy.pixelX = m.offsetX + (cowboy.col + 0.5) * m.tileSize;
+        cowboy.pixelY = m.offsetY + (cowboy.row + 0.5) * m.tileSize;
+        cowboy.dir = { x: 0, y: 0 };
+        cowboy.desiredDir = { x: 0, y: 0 };
+        cowboy.facing = 1;
+        cowboy.legPhase = 0;
+        cowboy.mazeFatness = 0;
+
+        const spawnSpots = [
+          { c: 8, r: 7, dx: -1, dy: 0 },
+          { c: 9, r: 7, dx: 1, dy: 0 },
+          { c: 10, r: 7, dx: 1, dy: 0 },
+          { c: 9, r: 9, dx: -1, dy: 0 },
+          { c: 4, r: 3, dx: 1, dy: 0 }
+        ];
+
+        donuts = spawnSpots.map((spot, idx) => {
+          const px = m.offsetX + (spot.c + 0.5) * m.tileSize;
+          const py = m.offsetY + (spot.r + 0.5) * m.tileSize;
+          return createDonut(idx, px, py, {
+            col: spot.c,
+            row: spot.r,
+            dir: { x: spot.dx, y: spot.dy },
+            pixelX: px,
+            pixelY: py,
+            speed: 78 + idx * 7
+          });
+        });
+
+        timerOrPelletLabel.textContent = 'Pellets Left';
+        timerOrPelletVal.textContent = String(totalPellets);
+        timerOrPelletVal.className = 'hud-value gold';
+        modeHintText.textContent = 'Arrows / WASD or D-Pad to steer through the maze • Grab big O pellets to make donuts panic!';
+        statusToast.textContent = 'Eat every pellet & catch the leg-donuts! Big glowing pellets super-panic them.';
+      }
+
+      function resetCurrentMode(startImmediately = false) {
+        state.score = 0;
+        state.lives = 3;
+        state.invulnTimer = 0;
+        state.floatingTexts = [];
+        state.particles = [];
+        state.helpCooldown = 0;
+        scoreVal.textContent = '0';
+        livesVal.textContent = '3';
+
+        if (state.mode === 'scroller') {
+          initScrollerMode();
+        } else {
+          initMazeMode();
+        }
+
+        if (startImmediately) {
+          state.phase = 'playing';
+          overlayBanner.classList.add('hidden');
+          SoundFX.unlock();
+        } else {
+          state.phase = 'title';
+          showTitleBanner();
+        }
+      }
+
+      function showTitleBanner() {
+        overlayBanner.classList.remove('hidden');
+        if (state.mode === 'scroller') {
+          overlayTitle.textContent = 'Joe the Dumbass: Scroller Chase';
+          overlayCopy.innerHTML =
+            'Run along the dusty diner trail, hop over crates, and catch scuttling leg-donuts! Get close to hear them yell <strong>"Help me! Help me!"</strong> before the 60-second clock runs out.';
+          startPlayBtn.textContent = 'Start 2D Scroller';
+        } else {
+          overlayTitle.textContent = 'Joe the Dumbass: Donut Maze';
+          overlayCopy.innerHTML =
+            'Navigate the arcade maze, munch pellets, and chase leg-donuts! Grab glowing power pellets to make donuts panic and shout <strong>"Help me! Help me!"</strong>.';
+          startPlayBtn.textContent = 'Start Pac-Man Maze';
+        }
+      }
+
+      function finishGame(victory) {
+        state.phase = victory ? 'victory' : 'gameover';
+        if (state.score > bestScore) {
+          bestScore = state.score;
+          bestVal.textContent = String(bestScore);
+          try {
+            localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
+          } catch (_) {}
+        }
+        overlayBanner.classList.remove('hidden');
+        if (victory) {
+          SoundFX.winFanfare();
+          overlayTitle.textContent = 'Belly Full! Maze Cleared!';
+          overlayCopy.innerHTML =
+            `You cleaned up the maze with a score of <strong>${state.score}</strong>! Want another round?`;
+          startPlayBtn.textContent = 'Play Again';
+        } else {
+          SoundFX.ouch();
+          overlayTitle.textContent = state.mode === 'scroller' ? 'Time / Belly Fuel Up!' : 'Joe the Dumbass Outrun!';
+          overlayCopy.innerHTML =
+            `Final score: <strong>${state.score}</strong> (Best: <strong>${bestScore}</strong>). Those leg-donuts had their running shoes on!`;
+          startPlayBtn.textContent = 'Try Again';
+        }
+      }
+
+      /* =====================================================================
+         6. RESPONSIVE CANVAS RESIZING
+         ===================================================================== */
+      function resizeCanvas() {
+        const rect = stageFrame.getBoundingClientRect();
+        const width = Math.max(300, Math.floor(rect.width));
+        const desiredHeight = state.mode === 'maze'
+          ? Math.max(380, Math.min(620, Math.round(width * 0.82)))
+          : Math.max(320, Math.min(480, Math.round(width * 0.52)));
+
+        stageFrame.style.height = `${desiredHeight}px`;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(desiredHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const prevW = viewW;
+        const prevH = viewH;
+        viewW = width;
+        viewH = desiredHeight;
+
+        if (state.mode === 'scroller') {
+          const gy = getScrollerGroundY();
+          if (cowboy.grounded || cowboy.y > gy) {
+            cowboy.y = gy;
+          } else if (prevH > 0) {
+            cowboy.y += (gy - getScrollerGroundY(prevH));
+          }
+          for (const d of donuts) {
+            if (d.y > gy - 8) d.y = gy;
+          }
+        } else if (state.mode === 'maze' && prevW > 0) {
+          const m = getMazeMetrics();
+          cowboy.pixelX = m.offsetX + (cowboy.col + 0.5) * m.tileSize;
+          cowboy.pixelY = m.offsetY + (cowboy.row + 0.5) * m.tileSize;
+          for (const d of donuts) {
+            d.pixelX = m.offsetX + (d.col + 0.5) * m.tileSize;
+            d.pixelY = m.offsetY + (d.row + 0.5) * m.tileSize;
+            d.x = d.pixelX;
+            d.y = d.pixelY;
+          }
+        }
+      }
+
+      /* =====================================================================
+         7. SIMULATION UPDATE: 2D SCROLLER MODE
+         ===================================================================== */
+      function updateScroller(dt) {
+        state.elapsed += dt;
+        state.timeLeft = Math.max(0, state.timeLeft - dt);
+        timerOrPelletVal.textContent = `${Math.ceil(state.timeLeft)}s`;
+
+        if (state.timeLeft <= 10) {
+          timerOrPelletVal.className = 'hud-value rose';
+        } else {
+          timerOrPelletVal.className = 'hud-value mint';
+        }
+
+        if (state.timeLeft <= 0) {
+          finishGame(false);
+          return;
+        }
+
+        const groundY = getScrollerGroundY();
+        const moveSpeed = 255;
+        let moveX = 0;
+        if (input.left) moveX -= 1;
+        if (input.right) moveX += 1;
+
+        if (moveX !== 0) {
+          cowboy.facing = moveX;
+          cowboy.legPhase += dt * 13;
+        } else {
+          cowboy.legPhase = 0;
+        }
+
+        // Scroll camera ahead when pushing right so the world feels like a true 2D scroller
+        if (moveX > 0 && cowboy.x > viewW * 0.42) {
+          state.worldScrollX += moveSpeed * dt;
+          cowboy.x = Math.min(viewW * 0.68, cowboy.x + moveSpeed * 0.25 * dt);
+        } else {
+          cowboy.x += moveX * moveSpeed * dt;
+        }
+
+        // Subtle automatic forward scroll drift if player stays near center-right
+        if (input.right) {
+          state.worldScrollX += 48 * dt;
+        }
+
+        cowboy.x = Math.max(36, Math.min(viewW - 36, cowboy.x));
+
+        // Jump physics
+        if (input.jumpQueued) {
+          input.jumpQueued = false;
+          if (cowboy.grounded) {
+            cowboy.vy = -520;
+            cowboy.grounded = false;
+            SoundFX.hop();
+          }
+        }
+
+        cowboy.vy += 1280 * dt; // gravity
+        cowboy.y += cowboy.vy * dt;
+
+        if (cowboy.y >= groundY) {
+          cowboy.y = groundY;
+          cowboy.vy = 0;
+          cowboy.grounded = true;
+        }
+
+        // Recycle crates seamlessly in world space
+        for (const crate of crates) {
+          const screenX = crate.worldX - state.worldScrollX;
+          if (screenX < -120) {
+            crate.worldX += crates.length * 340;
+          }
+          const cx = crate.worldX - state.worldScrollX;
+          const cyTop = groundY - crate.height;
+          const hitX = Math.abs(cowboy.x - (cx + crate.width / 2)) < (crate.width / 2 + 14);
+          const hitY = cowboy.y > cyTop + 4 && cowboy.y - 46 < groundY;
+          if (hitX && hitY && state.invulnTimer <= 0) {
+            // Bump back & cost a bit of time / belly fuel if slamming straight into crate
+            cowboy.x = Math.max(36, cowboy.x - 26);
+            state.invulnTimer = 0.7;
+            state.timeLeft = Math.max(0, state.timeLeft - 3);
+            SoundFX.ouch();
+            spawnFloatingText('Oof! -3s', cowboy.x, cowboy.y - 54, '#fb7185', 0.95);
+          }
+        }
+
+        // Update scuttling leg-donuts in scroller mode
+        for (let i = 0; i < donuts.length; i++) {
+          const d = donuts[i];
+          d.shoutTimer = Math.max(0, d.shoutTimer - dt);
+          d.shoutCooldown = Math.max(0, d.shoutCooldown - dt);
+          d.legPhase += dt * 16;
+
+          const dxToCowboy = d.x - cowboy.x;
+          const dyToCowboy = d.y - cowboy.y;
+          const dist = Math.hypot(dxToCowboy, dyToCowboy);
+
+          // If cowboy is chasing or nearby, donut panics and cries "Help me! Help me!"
+          let speedMult = 1;
+          if (dist < 175) {
+            speedMult = 1.35;
+            if (dxToCowboy >= -20) {
+              d.facing = 1;
+              d.vx = d.baseSpeed * speedMult;
+            }
+            triggerDonutHelp(d, false);
+          } else {
+            d.vx = -d.baseSpeed * 0.82;
+            d.facing = -1;
+          }
+
+          // Little excited hop while fleeing
+          if (dist < 140 && d.y >= groundY - 1 && Math.random() < dt * 3.5) {
+            d.vy = -210;
+          }
+          d.vy += 900 * dt;
+          d.x += d.vx * dt;
+          d.y += d.vy * dt;
+          if (d.y >= groundY) {
+            d.y = groundY;
+            d.vy = 0;
+          }
+
+          // Respawn donut ahead on the right if it runs off-screen left
+          if (d.x < -55) {
+            d.x = viewW + 50 + Math.random() * 160;
+            d.y = groundY - (Math.random() < 0.35 ? 45 : 0);
+            d.vy = 0;
+            d.baseSpeed = 88 + Math.random() * 65;
+          }
+
+          // Catch check!
+          if (dist < cowboy.radius + d.radius - 4) {
+            state.score += 100;
+            state.timeLeft = Math.min(99, state.timeLeft + 2.5);
+            scoreVal.textContent = String(state.score);
+            SoundFX.chomp();
+            spawnBurst(d.x, d.y - 8, d.icing, 10);
+            spawnFloatingText('+100 Yum! +2.5s', d.x, d.y - 36, '#34d399', 1.05);
+
+            // Respawn fresh fleeing donut downrange
+            d.x = viewW + 70 + Math.random() * 190;
+            d.y = groundY - (Math.random() < 0.4 ? 50 : 0);
+            d.vy = 0;
+            d.shoutTimer = 0;
+          }
+        }
+      }
+
+      /* =====================================================================
+         8. SIMULATION UPDATE: PAC-MAN MAZE MODE
+         ===================================================================== */
+      function updateMaze(dt) {
+        state.elapsed += dt;
+        state.powerTimer = Math.max(0, state.powerTimer - dt);
+        const m = getMazeMetrics();
+        const speed = state.powerTimer > 0 ? m.tileSize * 6.8 : m.tileSize * 5.8;
+
+        // Queue desired direction from input
+        if (input.left) cowboy.desiredDir = { x: -1, y: 0 };
+        else if (input.right) cowboy.desiredDir = { x: 1, y: 0 };
+        else if (input.up) cowboy.desiredDir = { x: 0, y: -1 };
+        else if (input.down) cowboy.desiredDir = { x: 0, y: 1 };
+
+        if (cowboy.desiredDir.x !== 0) {
+          cowboy.facing = cowboy.desiredDir.x;
+        }
+
+        const centerX = m.offsetX + (cowboy.col + 0.5) * m.tileSize;
+        const centerY = m.offsetY + (cowboy.row + 0.5) * m.tileSize;
+        const distToCenter = Math.hypot(cowboy.pixelX - centerX, cowboy.pixelY - centerY);
+
+        // Snap/turn cleanly at cell centers
+        if (distToCenter <= speed * dt * 1.15 || (cowboy.dir.x === 0 && cowboy.dir.y === 0)) {
+          if (cowboy.desiredDir.x !== 0 || cowboy.desiredDir.y !== 0) {
+            if (!isMazeWall(cowboy.col + cowboy.desiredDir.x, cowboy.row + cowboy.desiredDir.y)) {
+              cowboy.pixelX = centerX;
+              cowboy.pixelY = centerY;
+              cowboy.dir = { ...cowboy.desiredDir };
+            }
+          }
+          if (isMazeWall(cowboy.col + cowboy.dir.x, cowboy.row + cowboy.dir.y)) {
+            cowboy.pixelX = centerX;
+            cowboy.pixelY = centerY;
+            cowboy.dir = { x: 0, y: 0 };
+          }
+        }
+
+        cowboy.pixelX += cowboy.dir.x * speed * dt;
+        cowboy.pixelY += cowboy.dir.y * speed * dt;
+
+        // Horizontal tunnel wrapping
+        if (cowboy.pixelX < m.offsetX - m.tileSize * 0.4) {
+          cowboy.pixelX = m.offsetX + m.boardW - m.tileSize * 0.2;
+        } else if (cowboy.pixelX > m.offsetX + m.boardW + m.tileSize * 0.4) {
+          cowboy.pixelX = m.offsetX + m.tileSize * 0.2;
+        }
+
+        if (cowboy.dir.x !== 0 || cowboy.dir.y !== 0) {
+          cowboy.legPhase += dt * 14;
+        }
+
+        cowboy.col = Math.max(0, Math.min(MAZE_COLS - 1, Math.floor((cowboy.pixelX - m.offsetX) / m.tileSize)));
+        cowboy.row = Math.max(0, Math.min(MAZE_ROWS - 1, Math.floor((cowboy.pixelY - m.offsetY) / m.tileSize)));
+        cowboy.x = cowboy.pixelX;
+        cowboy.y = cowboy.pixelY;
+
+        // Eat pellets & power pellets
+        const cell = mazeGrid[cowboy.row][cowboy.col];
+        if (cell === '.' || cell === 'o') {
+          mazeGrid[cowboy.row][cowboy.col] = ' ';
+          totalPellets = Math.max(0, totalPellets - 1);
+          timerOrPelletVal.textContent = String(totalPellets);
+
+          if (cell === 'o') {
+            state.score += 50;
+            state.powerTimer = 7.5;
+            SoundFX.powerPellet();
+            spawnFloatingText('SUPER HUNGRY!', cowboy.x, cowboy.y - 24, '#fde047', 1.05);
+            for (const d of donuts) {
+              triggerDonutHelp(d, true);
+            }
+          } else {
+            state.score += 10;
+            SoundFX.chomp();
+          }
+          scoreVal.textContent = String(state.score);
+
+          if (totalPellets === 0) {
+            finishGame(true);
+            return;
+          }
+        }
+
+        // Update leg-donuts in maze
+        for (const d of donuts) {
+          d.shoutTimer = Math.max(0, d.shoutTimer - dt);
+          d.shoutCooldown = Math.max(0, d.shoutCooldown - dt);
+          d.legPhase += dt * 15;
+
+          const dCenterX = m.offsetX + (d.col + 0.5) * m.tileSize;
+          const dCenterY = m.offsetY + (d.row + 0.5) * m.tileSize;
+          const dSpeed = state.powerTimer > 0 ? m.tileSize * 3.8 : m.tileSize * 4.5;
+          const dDistCenter = Math.hypot(d.pixelX - dCenterX, d.pixelY - dCenterY);
+
+          const distToPlayer = Math.hypot(d.pixelX - cowboy.pixelX, d.pixelY - cowboy.pixelY);
+          if (distToPlayer < m.tileSize * 4.2 || state.powerTimer > 0) {
+            triggerDonutHelp(d, false);
+          }
+
+          if (dDistCenter <= dSpeed * dt * 1.15 || (d.dir.x === 0 && d.dir.y === 0)) {
+            d.pixelX = dCenterX;
+            d.pixelY = dCenterY;
+
+            const dirs = [
+              { x: 1, y: 0 },
+              { x: -1, y: 0 },
+              { x: 0, y: 1 },
+              { x: 0, y: -1 }
+            ].filter(cand => !isMazeWall(d.col + cand.x, d.row + cand.y));
+
+            // Prefer not reversing immediately unless dead end
+            const nonReverse = dirs.filter(cand => !(cand.x === -d.dir.x && cand.y === -d.dir.y));
+            const choices = nonReverse.length > 0 ? nonReverse : dirs;
+
+            if (choices.length > 0) {
+              // Flee away from Cowboy Gut when close or powered up!
+              choices.sort((a, b) => {
+                const ax = d.col + a.x;
+                const ay = d.row + a.y;
+                const bx = d.col + b.x;
+                const by = d.row + b.y;
+                const distA = Math.hypot(ax - cowboy.col, ay - cowboy.row);
+                const distB = Math.hypot(bx - cowboy.col, by - cowboy.row);
+                return distB - distA;
+              });
+
+              const pick = Math.random() < 0.75 ? choices[0] : choices[Math.floor(Math.random() * choices.length)];
+              d.dir = pick;
+              if (pick.x !== 0) d.facing = pick.x;
+            }
+          }
+
+          d.pixelX += d.dir.x * dSpeed * dt;
+          d.pixelY += d.dir.y * dSpeed * dt;
+
+          if (d.pixelX < m.offsetX - m.tileSize * 0.4) {
+            d.pixelX = m.offsetX + m.boardW - m.tileSize * 0.2;
+          } else if (d.pixelX > m.offsetX + m.boardW + m.tileSize * 0.4) {
+            d.pixelX = m.offsetX + m.tileSize * 0.2;
+          }
+
+          d.col = Math.max(0, Math.min(MAZE_COLS - 1, Math.floor((d.pixelX - m.offsetX) / m.tileSize)));
+          d.row = Math.max(0, Math.min(MAZE_ROWS - 1, Math.floor((d.pixelY - m.offsetY) / m.tileSize)));
+          d.x = d.pixelX;
+          d.y = d.pixelY;
+
+          // Collision with Cowboy Gut
+          if (distToPlayer < m.tileSize * 0.72) {
+            if (state.powerTimer > 0 || distToPlayer < m.tileSize * 0.56) {
+              // Cowboy Gut chomps the fleeing leg-donut and swells up in Maze mode
+              cowboy.mazeFatness = Math.min(cowboy.maxMazeFatness, cowboy.mazeFatness + 0.065);
+              state.score += state.powerTimer > 0 ? 200 : 120;
+              scoreVal.textContent = String(state.score);
+              SoundFX.chomp();
+              spawnBurst(d.x, d.y, d.icing, 9);
+              spawnFloatingText(state.powerTimer > 0 ? '+200! Bigger Gut!' : '+120! Gut Swells!', d.x, d.y - 20, '#34d399', 1);
+
+              d.col = 9;
+              d.row = 7;
+              d.pixelX = m.offsetX + (d.col + 0.5) * m.tileSize;
+              d.pixelY = m.offsetY + (d.row + 0.5) * m.tileSize;
+            } else if (state.invulnTimer <= 0) {
+              state.lives -= 1;
+              livesVal.textContent = String(state.lives);
+              state.invulnTimer = 1.4;
+              SoundFX.ouch();
+              spawnFloatingText('Slippery Donut! -1', cowboy.x, cowboy.y - 28, '#fb7185', 1);
+              if (state.lives <= 0) {
+                finishGame(false);
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      /* =====================================================================
+         9. SHARED PARTICLES, FLOATING SPEECH BUBBLES & RENDERING
+         ===================================================================== */
+      function updateEffects(dt) {
+        state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+        state.helpCooldown = Math.max(0, state.helpCooldown - dt);
+
+        for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+          const ft = state.floatingTexts[i];
+          ft.y += ft.vy * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) {
+            state.floatingTexts.splice(i, 1);
+          }
+        }
+
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 260 * dt;
+          p.life -= dt;
+          if (p.life <= 0) {
+            state.particles.splice(i, 1);
+          }
+        }
+      }
+
+      function drawCowboyGut(x, y, scale = 1, legPhase = 0, facing = 1) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        const gutBoost = state.mode === 'maze' ? cowboy.mazeFatness : 0;
+        const bellyWidthX = 22 * (1 + gutBoost * 0.85);
+        const bellyHeightY = 18 * (1 + gutBoost * 0.45);
+        const bellyCenterY = -24 - gutBoost * 2.5;
+        const beltY = -18 + gutBoost * 2.5;
+        const beltWidth = 38 * (1 + gutBoost * 0.75);
+
+        if (state.invulnTimer > 0 && Math.floor(state.invulnTimer * 16) % 2 === 0) {
+          ctx.globalAlpha = 0.55;
+        }
+
+        // Little cowboy boots scurrying
+        const legSwing = Math.sin(legPhase) * 9;
+        ctx.strokeStyle = '#3f2313';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(-7, -14);
+        ctx.lineTo(-9 + legSwing, -2);
+        ctx.moveTo(7, -14);
+        ctx.lineTo(9 - legSwing, -2);
+        ctx.stroke();
+
+        // Big round belly ("Cowboy Gut") that swells with each eaten donut in Maze mode
+        const bellyGrad = ctx.createRadialGradient(-4, bellyCenterY - 2, 4, 0, bellyCenterY, Math.max(24, bellyWidthX));
+        bellyGrad.addColorStop(0, '#60a5fa');
+        bellyGrad.addColorStop(1, '#1d4ed8');
+        ctx.fillStyle = bellyGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, bellyCenterY, bellyWidthX, bellyHeightY, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#172554';
+        ctx.stroke();
+
+        // Belt & shiny buckle stretching across the gut
+        ctx.fillStyle = '#5c2d16';
+        ctx.fillRect(-beltWidth / 2, beltY, beltWidth, 5);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-5, beltY - 1, 10, 7);
+
+        // Head
+        ctx.fillStyle = '#fed7aa';
+        ctx.beginPath();
+        ctx.arc(facing * 2, -43, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#7c2d12';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Mustache & friendly eyes
+        ctx.fillStyle = '#451a03';
+        ctx.beginPath();
+        ctx.arc(facing * 5, -45, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(facing * 3, -39, 7, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Classic wide-brim Cowboy Hat
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.ellipse(0, -52, 23, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.roundRect(-11, -65, 22, 14, [7, 7, 2, 2]);
+        ctx.fill();
+        ctx.stroke();
+
+        // Hat band
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-11, -55, 22, 3);
+
+        ctx.restore();
+      }
+
+      function drawLegDonut(d, scale = 1) {
+        ctx.save();
+        ctx.translate(d.x, d.y);
+        ctx.scale(scale, scale);
+
+        // Little animated scurrying legs!
+        const s1 = Math.sin(d.legPhase) * 7;
+        const s2 = Math.cos(d.legPhase) * 7;
+        ctx.strokeStyle = '#431407';
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-6, -6);
+        ctx.lineTo(-9 + s1, 5);
+        ctx.moveTo(6, -6);
+        ctx.lineTo(9 + s2, 5);
+        ctx.stroke();
+
+        // Donut base dough
+        ctx.fillStyle = '#eab308';
+        ctx.beginPath();
+        ctx.arc(0, -14, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#713f12';
+        ctx.stroke();
+
+        // Colorful icing top
+        ctx.fillStyle = state.powerTimer > 0 ? '#93c5fd' : d.icing;
+        ctx.beginPath();
+        ctx.arc(0, -15, 12.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sprinkles
+        ctx.fillStyle = d.sprinkleA;
+        ctx.fillRect(-6, -20, 4, 2);
+        ctx.fillStyle = d.sprinkleB;
+        ctx.fillRect(3, -17, 4, 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-2, -11, 4, 2);
+
+        // Donut center hole
+        ctx.fillStyle = state.mode === 'maze' ? '#120d0a' : '#291a11';
+        ctx.beginPath();
+        ctx.arc(0, -14, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Wide panicked eyes on the donut
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-4.5, -16, 3.2, 0, Math.PI * 2);
+        ctx.arc(4.5, -16, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#111827';
+        ctx.beginPath();
+        ctx.arc(-4.5 + d.facing * 1, -16, 1.5, 0, Math.PI * 2);
+        ctx.arc(4.5 + d.facing * 1, -16, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Speech bubble when crying for help
+        if (d.shoutTimer > 0) {
+          const bubbleW = 104;
+          const bubbleH = 22;
+          const bx = -bubbleW / 2;
+          const by = -52;
+          ctx.fillStyle = '#fffbeb';
+          ctx.strokeStyle = '#1c120b';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bubbleW, bubbleH, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#991b1b';
+          ctx.font = '700 10.5px "Plus Jakarta Sans", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('Help me! Help me!', 0, by + bubbleH / 2 + 0.5);
+        }
+
+        ctx.restore();
+      }
+
+      function renderScroller() {
+        const groundY = getScrollerGroundY();
+
+        // Warm western diner sky gradient
+        const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+        sky.addColorStop(0, '#2c1810');
+        sky.addColorStop(0.65, '#6b2d18');
+        sky.addColorStop(1, '#d97706');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Distant mesas & diner sign silhouette scrolling slowly
+        ctx.fillStyle = 'rgba(28, 13, 8, 0.45)';
+        for (let i = 0; i < 6; i++) {
+          const mx = ((i * 240 - state.worldScrollX * 0.22) % (viewW + 260) + (viewW + 260)) % (viewW + 260) - 130;
+          ctx.beginPath();
+          ctx.moveTo(mx, groundY);
+          ctx.lineTo(mx + 35, groundY - 75);
+          ctx.lineTo(mx + 105, groundY - 75);
+          ctx.lineTo(mx + 145, groundY);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Ground strip
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(0, groundY, viewW, viewH - groundY);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(0, groundY, viewW, 4);
+
+        // Scrolling trail markers
+        ctx.fillStyle = 'rgba(254, 243, 199, 0.25)';
+        const dashSpacing = 70;
+        const dashOffset = -(state.worldScrollX % dashSpacing);
+        for (let x = dashOffset; x < viewW; x += dashSpacing) {
+          ctx.fillRect(x, groundY + 18, 28, 4);
+        }
+
+        // Crates
+        for (const crate of crates) {
+          const sx = crate.worldX - state.worldScrollX;
+          if (sx < -60 || sx > viewW + 60) continue;
+          const sy = groundY - crate.height;
+          ctx.fillStyle = '#b45309';
+          ctx.strokeStyle = '#451a03';
+          ctx.lineWidth = 2.2;
+          ctx.fillRect(sx, sy, crate.width, crate.height);
+          ctx.strokeRect(sx, sy, crate.width, crate.height);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + crate.width, sy + crate.height);
+          ctx.stroke();
+        }
+
+        for (const d of donuts) {
+          drawLegDonut(d, 1);
+        }
+        drawCowboyGut(cowboy.x, cowboy.y, 1, cowboy.legPhase, cowboy.facing);
+      }
+
+      function renderMaze() {
+        ctx.fillStyle = '#120d0a';
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        const m = getMazeMetrics();
+        const ts = m.tileSize;
+
+        for (let r = 0; r < MAZE_ROWS; r++) {
+          for (let c = 0; c < MAZE_COLS; c++) {
+            const x = m.offsetX + c * ts;
+            const y = m.offsetY + r * ts;
+            const cell = mazeGrid[r][c];
+
+            if (cell === '#') {
+              ctx.fillStyle = '#3b2316';
+              ctx.strokeStyle = '#f59e0b';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.roundRect(x + 1.5, y + 1.5, ts - 3, ts - 3, Math.max(3, ts * 0.18));
+              ctx.fill();
+              ctx.stroke();
+            } else if (cell === '.') {
+              ctx.fillStyle = '#fcd34d';
+              ctx.beginPath();
+              ctx.arc(x + ts / 2, y + ts / 2, Math.max(2.2, ts * 0.11), 0, Math.PI * 2);
+              ctx.fill();
+            } else if (cell === 'o') {
+              const pulse = 0.85 + Math.sin(state.elapsed * 8) * 0.2;
+              ctx.fillStyle = '#f472b6';
+              ctx.beginPath();
+              ctx.arc(x + ts / 2, y + ts / 2, Math.max(5, ts * 0.26 * pulse), 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        const entityScale = Math.max(0.52, Math.min(1.05, ts / 28));
+        for (const d of donuts) {
+          drawLegDonut(d, entityScale);
+        }
+        const mazeBodyScale = entityScale * (0.92 + cowboy.mazeFatness * 0.24);
+        drawCowboyGut(cowboy.x, cowboy.y + ts * 0.32, mazeBodyScale, cowboy.legPhase, cowboy.facing);
+      }
+
+      function renderFrame() {
+        if (state.mode === 'scroller') {
+          renderScroller();
+        } else {
+          renderMaze();
+        }
+
+        // Particles
+        for (const p of state.particles) {
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        }
+
+        // Floating score / help callouts
+        for (const ft of state.floatingTexts) {
+          const alpha = Math.max(0, Math.min(1, ft.life / ft.maxLife));
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.font = `700 ${Math.round(13 * ft.scale)}px "Fredoka", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(12, 8, 5, 0.85)';
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        }
+      }
+
+      /* =====================================================================
+         10. INPUT LISTENERS (KEYBOARD + TOUCH / MOUSE D-PAD)
+         ===================================================================== */
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
+          e.preventDefault();
+        }
+        SoundFX.unlock();
+
+        if (k === 'arrowleft' || k === 'a') input.left = true;
+        if (k === 'arrowright' || k === 'd') input.right = true;
+        if (k === 'arrowup' || k === 'w') {
+          input.up = true;
+          if (state.mode === 'scroller') input.jumpQueued = true;
+        }
+        if (k === 'arrowdown' || k === 's') input.down = true;
+        if (k === ' ') {
+          if (state.phase !== 'playing') {
+            resetCurrentMode(true);
+          } else {
+            input.jumpQueued = true;
+          }
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'arrowleft' || k === 'a') input.left = false;
+        if (k === 'arrowright' || k === 'd') input.right = false;
+        if (k === 'arrowup' || k === 'w') input.up = false;
+        if (k === 'arrowdown' || k === 's') input.down = false;
+      });
+
+      document.querySelectorAll('.pad-btn').forEach((btn) => {
+        const dir = btn.getAttribute('data-dir');
+        const press = (ev) => {
+          ev.preventDefault();
+          SoundFX.unlock();
+          btn.classList.add('pressed');
+          input[dir] = true;
+          if (dir === 'up' && state.mode === 'scroller') {
+            input.jumpQueued = true;
+          }
+        };
+        const release = (ev) => {
+          ev.preventDefault();
+          btn.classList.remove('pressed');
+          input[dir] = false;
+        };
+
+        btn.addEventListener('pointerdown', press);
+        btn.addEventListener('pointerup', release);
+        btn.addEventListener('pointercancel', release);
+        btn.addEventListener('pointerleave', release);
+      });
+
+      jumpActionBtn.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        SoundFX.unlock();
+        jumpActionBtn.classList.add('pressed');
+        input.jumpQueued = true;
+      });
+
+      const releaseJumpBtn = (ev) => {
+        ev.preventDefault();
+        jumpActionBtn.classList.remove('pressed');
+      };
+      jumpActionBtn.addEventListener('pointerup', releaseJumpBtn);
+      jumpActionBtn.addEventListener('pointercancel', releaseJumpBtn);
+      jumpActionBtn.addEventListener('pointerleave', releaseJumpBtn);
+
+      modeScrollerBtn.addEventListener('click', () => {
+        if (state.mode === 'scroller') return;
+        state.mode = 'scroller';
+        modeScrollerBtn.classList.add('active');
+        modeMazeBtn.classList.remove('active');
+        resizeCanvas();
+        resetCurrentMode(false);
+      });
+
+      modeMazeBtn.addEventListener('click', () => {
+        if (state.mode === 'maze') return;
+        state.mode = 'maze';
+        modeMazeBtn.classList.add('active');
+        modeScrollerBtn.classList.remove('active');
+        resizeCanvas();
+        resetCurrentMode(false);
+      });
+
+      soundToggleBtn.addEventListener('click', () => {
+        const nextMuted = !SoundFX.isMuted();
+        SoundFX.setMuted(nextMuted);
+        soundToggleBtn.textContent = nextMuted ? 'Sound: OFF' : 'Sound: ON';
+        soundToggleBtn.setAttribute('aria-pressed', String(nextMuted));
+        if (!nextMuted) SoundFX.hop();
+      });
+
+      restartBtn.addEventListener('click', () => {
+        resetCurrentMode(true);
+      });
+
+      startPlayBtn.addEventListener('click', () => {
+        resetCurrentMode(true);
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+
+      /* =====================================================================
+         11. MAIN ANIMATION LOOP
+         ===================================================================== */
+      let lastTimestamp = 0;
+
+      function gameLoop(timestamp) {
+        if (!lastTimestamp) lastTimestamp = timestamp;
+        const dt = Math.min(0.05, Math.max(0.001, (timestamp - lastTimestamp) / 1000));
+        lastTimestamp = timestamp;
+
+        if (state.phase === 'playing') {
+          if (state.mode === 'scroller') {
+            updateScroller(dt);
+          } else {
+            updateMaze(dt);
+          }
+          updateEffects(dt);
+        } else {
+          // Gentle idle animation on title/end screen
+          state.elapsed += dt;
+          for (const d of donuts) {
+            d.legPhase += dt * 7;
+          }
+        }
+
+        renderFrame();
+        requestAnimationFrame(gameLoop);
+      }
+
+      window.onload = function () {
+        resizeCanvas();
+        resetCurrentMode(false);
+        requestAnimationFrame(gameLoop);
+      };
+    })();
+  </script>
+</body>
+</html>
