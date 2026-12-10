@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Caesar's Woods</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0c170e;overflow:hidden;font-family:Georgia,'Times New Roman',serif;color:#efe9d4;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%}
+#top,#bar{position:fixed;left:0;right:0;display:flex;gap:6px;padding:6px;justify-content:center;flex-wrap:wrap}
+#top{top:0;background:linear-gradient(#000b,#0000)}
+#bar{bottom:0;background:linear-gradient(#0000,#000b)}
+button{font:inherit;cursor:pointer;color:#efe9d4;background:#2a3b24ee;border:1px solid #7d8f58;border-radius:6px;padding:7px 11px;font-size:13px}
+button:hover:not(:disabled){background:#3b5230}
+button:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.dog{min-width:165px;text-align:left;font-size:12px;line-height:1.35}
+.dog b{display:block;font-size:14px}
+#pan{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#1d2b1af2;border:1px solid #7d8f58;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px;min-width:240px;max-width:90vw;max-height:85vh;overflow-y:auto;z-index:5}
+#pan[hidden]{display:none}
+#pan b{margin-bottom:2px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="top"></div>
+<div id="bar">
+<button id="bE">Act (E)</button><button id="bT">Throw (T)</button><button id="bC">Craft (C)</button><button id="bF">Fire (F)</button>
+<button id="bQ">Eat (Q)</button><button id="bG">Feed dog (G)</button><button id="bZ">Sleep (Z)</button><button id="bV">Pack (V)</button><button id="bMenu">Menu</button>
+</div>
+<div id="pan" hidden></div>
+<script>
+"use strict";
+const C=document.getElementById('c'),X=C.getContext('2d'),O=document.createElement('canvas'),OX=O.getContext('2d');
+const TOP=document.getElementById('top');
+let W=0,H=0,topH=60;
+const WW=1800,WH=1400,DAY=180,R=Math.random,rr=(a,b)=>a+R()*(b-a);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const DOGS={
+ larry:{n:'Larry the Beagle',cost:50,col:'#b9843f'},
+ pit:{n:'Ruby the Pitbull',cost:120,col:'#8b9099'},
+ gsd:{n:'Dante the GSD',cost:120,col:'#4a372a'}};
+const MODES=['follow','stay','camp'],MLAB={follow:'Following',stay:'Staying put',camp:'Guarding camp'};
+const KEY='caesars-woods-v1';
+let S,msg=[],fl=[],pr=[],wolves=[],K=new Set(),ptr={d:false,x:0,y:0},cam={x:0,y:0};
+let sleep=false,help=true,muted=false,holdE=false,actCd=0,sleepAcc=0,wt=5,warnCd=0,newArm=0,saveT=0,uiT=0,face=1,patt=null;
+
+/* ---------- audio ---------- */
+let AC=null;
+function beep(f,d=.08,v=.04){if(muted)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;o.type='triangle';g.gain.value=v;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
+
+/* ---------- state ---------- */
+function rndSpot(){let x,y;do{x=rr(40,WW-40);y=rr(40,WH-40)}while(Math.hypot(x-WW/2,y-WH/2)<130);return{x,y}}
+function norm(){S.sp=S.sp||0;S.ar=S.ar||0;S.bow=S.bow||0;S.hide=S.hide||0;S.dried=S.dried||0;S.cabin=S.cabin||null;S.smoker=S.smoker||null}
+function fresh(){
+ S={t:.15*DAY,pts:0,wood:2,meat:0,ber:0,unlocked:false,
+  p:{x:WW/2+50,y:WH/2+50,hp:100,warm:80,hun:80,sta:100},
+  fire:{x:WW/2,y:WH/2,fuel:60},
+  dogs:{larry:{st:'none'},pit:{st:'none'},gsd:{st:'none'}},
+  sp:0,ar:0,bow:0,hide:0,dried:0,cabin:null,smoker:null,trees:[],bush:[],an:[]};
+ for(let i=0;i<80;i++)S.trees.push({...rndSpot(),hp:4,re:0});
+ for(let i=0;i<26;i++)S.bush.push({...rndSpot(),re:0});
+ for(let i=0;i<9;i++)S.an.push({...rndSpot(),vx:0,vy:0,w:0,k:i%3==0?1:0,dead:0});
+ wolves=[];pr=[];sleep=false;
+}
+function save(quiet){try{localStorage.setItem(KEY,JSON.stringify(S));if(localStorage.getItem(KEY)==null)throw 0;if(!quiet)say('Game saved.')}catch(e){if(!quiet)say('Saving is blocked in this browser. Use Menu > Export save code.')}}
+function exportSave(){const c=btoa(unescape(encodeURIComponent(JSON.stringify(S))));closePan();
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(c).then(()=>say('Save code copied. Paste it somewhere safe.'),()=>prompt('Copy your save code:',c));else prompt('Copy your save code:',c)}
+function downloadSave(){closePan();
+ try{const b=new Blob([JSON.stringify(S)],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a');
+ a.href=u;a.download='caesars-woods-save.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);say('Save file downloaded.')}
+ catch(e){say('Download blocked. Use Export save code instead.')}}
+function loadFile(){closePan();let i=document.getElementById('lf');
+ if(!i){i=document.createElement('input');i.type='file';i.id='lf';i.accept='.json,application/json';i.style.display='none';document.body.appendChild(i);
+  i.onchange=()=>{const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);if(!o.dogs||!o.p)throw 0;S=o;norm();wolves=[];pr=[];sleep=false;save(true);say('Save file loaded.')}catch(e){say('That file did not work.')}i.value=''};r.readAsText(f)}}
+ i.click()}
+function importSave(){closePan();const c=prompt('Paste your save code:');if(!c)return;
+ try{S=JSON.parse(decodeURIComponent(escape(atob(c.trim()))));norm();wolves=[];pr=[];sleep=false;say('Save loaded.');save(true)}catch(e){say('That code did not work.')}}
+function load(){try{const s=localStorage.getItem(KEY);if(s){S=JSON.parse(s);return true}}catch(e){}return false}
+
+/* ---------- helpers ---------- */
+function say(s){msg.unshift({s,t:5});if(msg.length>5)msg.pop()}
+function pop(x,y,s,c='#ffe08a'){fl.push({x,y,s,c,t:1.5})}
+function gain(n,x,y,why){S.pts+=n;pop(x,y-24,'+'+n+' '+why);beep(520+n*8)}
+const dOn=k=>S.dogs[k].st==='on';
+const capOf=d=>S.t<d.cap?40:100;
+const maxed=k=>{const d=S.dogs[k];return d.st==='on'&&d.bond>=70&&S.t>=d.cap};
+const maxHp=()=>maxed('larry')?115:100;
+const radar=()=>(150+(dOn('larry')?50:0))*(maxed('gsd')?1.15:1);
+const decayMul=()=>maxed('pit')?.85:1;
+const dark=ph=>ph<.6?0:ph<.7?(ph-.6)/.1:ph>.92?(1-ph)/.08:1;
+
+/* ---------- dogs ---------- */
+function recruit(k){
+ const d=S.dogs[k],D=DOGS[k];
+ if(d.st!=='none')return;
+ if(k!=='larry'&&!S.unlocked){say('Recruit Larry first to unlock the rest of the pack.');return}
+ if(S.pts<D.cost){say('Need '+D.cost+' points for '+D.n+'.');return}
+ S.pts-=D.cost;Object.assign(d,{st:'on',bond:50,x:S.p.x-30,y:S.p.y+20,cap:0,back:0,cd:0});
+ if(k==='larry'){S.unlocked=true;say('Larry joins you! Ruby the Pitbull and Dante the GSD are now available.')}
+ else say(D.n+' joins the pack.');
+ beep(700,.2);
+}
+function runaway(k,why){
+ const d=S.dogs[k];d.st='away';d.back=S.t+3*DAY;
+ say(DOGS[k].n+(why==='attack'?' was attacked and':' was neglected and')+' ran away for 3 days.');beep(180,.3,.06);
+}
+function feedDog(){
+ const p=S.p;let best=null,bk;
+ for(const k in S.dogs){const d=S.dogs[k];if(d.st==='on'&&dist(d,p)<130){const room=capOf(d)-d.bond;if(!best||room>capOf(best)-best.bond){best=d;bk=k}}}
+ if(!best){say('No dog close enough to feed.');return}
+ if(capOf(best)-best.bond<1){say(DOGS[bk].n+' is as bonded as it can be right now.');return}
+ let add;if(S.meat>0){S.meat--;add=30}else if(S.dried>0){S.dried--;add=40}else if(S.ber>0){S.ber--;add=12}else{say('You have no food for the dog.');return}
+ best.bond=Math.min(capOf(best),best.bond+add);gain(4,best.x,best.y,'dog fed');
+}
+
+/* ---------- player actions ---------- */
+function killAnimal(a){a.dead=30;S.meat+=2;const h=a.k?2:1;S.hide+=h;gain(12,a.x,a.y,'hunted +2 meat, +'+h+' hide')}
+function act(){
+ if(actCd>0||help)return;const p=S.p;let tgt=null,bd=46,kind;
+ const t=(o,k)=>{const d=dist(o,p);if(d<bd){bd=d;tgt=o;kind=k}};
+ wolves.forEach(w=>t(w,'w'));
+ S.an.forEach(a=>{if(a.dead<=0)t(a,'a')});
+ S.bush.forEach(b=>{if(b.re<=0)t(b,'b')});
+ S.trees.forEach(r=>{if(r.re<=0)t(r,'t')});
+ for(const [o,k,r] of [[S.smoker,'sm',24],[S.cabin,'cb',44]])if(o){const d=dist(o,p)-r;if(d<bd){bd=d;tgt=o;kind=k}}
+ if(!tgt){actCd=.3;return}
+ if(kind==='sm'){actCd=.4;smokerMenu();return}
+ if(kind==='cb'){actCd=.4;cabinMenu();return}
+ if(sleep){sleep=false}
+ if(kind==='w'){actCd=.4;tgt.hp--;tgt.fl=3;pop(tgt.x,tgt.y-14,'Hit!','#ff8a7a');beep(220);if(tgt.hp<=0)gain(15,tgt.x,tgt.y,'wolf driven off')}
+ else if(kind==='a'){if(p.sta<8){say('Too tired to hunt. Rest.');actCd=.5;return}actCd=.5;p.sta-=8;killAnimal(tgt)}
+ else if(kind==='b'){actCd=.4;tgt.re=40;S.ber+=2;gain(3,tgt.x,tgt.y,'berries +2')}
+ else{if(p.sta<6){say('Too tired to chop. Rest.');actCd=.5;return}actCd=.32;p.sta-=6;tgt.hp--;pop(tgt.x,tgt.y-30,'chop','#d9c7a0');beep(150,.05);
+  if(tgt.hp<=0){tgt.re=70;S.wood+=3;gain(6,tgt.x,tgt.y,'wood +3')}}
+}
+function tend(){
+ const f=S.fire,p=S.p;
+ if(dist(f,p)>90){say('Move closer to the fire.');return}
+ if(S.wood<1){say('You need wood for the fire.');return}
+ S.wood--;const was=f.fuel<=0;f.fuel=Math.min(100,f.fuel+35);
+ gain(was?10:6,f.x,f.y,was?'fire restarted':'fire fed');
+}
+function eat(){
+ const p=S.p;
+ if(p.hun>94){say('You are not hungry.');return}
+ if(S.dried>0){S.dried--;p.hun=Math.min(100,p.hun+55);gain(6,p.x,p.y,'ate jerky')}
+ else if(S.meat>0){S.meat--;p.hun=Math.min(100,p.hun+35);gain(4,p.x,p.y,'ate meat')}
+ else if(S.ber>0){S.ber--;p.hun=Math.min(100,p.hun+12);gain(2,p.x,p.y,'ate berries')}
+ else say('No food. Gather berries or hunt.');
+}
+const inCabin=()=>S.cabin&&dist(S.cabin,S.p)<75;
+function toggleSleep(){
+ if(help)return;
+ if(sleep){sleep=false;say('You wake up.');return}
+ if(wolves.some(w=>dist(w,S.p)<160)){say('Too dangerous to sleep with wolves near!');return}
+ sleep=true;say(inCabin()?'Sleeping indoors. Warm and safe.':'Sleeping. Stay near the fire and keep it fed.');
+}
+
+function throwIt(){
+ if(help||!PAN.hidden||actCd>0)return;
+ const p=S.p;let w;
+ if(S.bow&&S.ar>0)w='ar';else if(S.sp>0)w='sp';else{say('Nothing to throw. Craft a spear or bow (C).');return}
+ let tg=null,bd=w==='ar'?340:260;
+ S.an.forEach(a=>{if(a.dead<=0){const d=dist(a,p);if(d<bd){bd=d;tg=a}}});
+ if(!tg)wolves.forEach(x=>{const d=dist(x,p);if(d<bd){bd=d;tg=x}});
+ const dx=tg?tg.x-p.x:face,dy=tg?tg.y-p.y:0,l=Math.hypot(dx,dy)||1;
+ if(w==='ar')S.ar--;else S.sp--;sleep=false;actCd=.35;
+ pr.push({x:p.x,y:p.y-6,vx:dx/l*460,vy:dy/l*460,t:w==='ar'?.8:.6,w});beep(w==='ar'?400:260,.06);
+}
+function craft(w){
+ if(w==='sp'&&S.wood>=2){S.wood-=2;S.sp++}
+ else if(w==='bow'&&S.wood>=5&&!S.bow){S.wood-=5;S.bow=1}
+ else if(w==='ar'&&S.wood>=1&&S.bow){S.wood--;S.ar+=4}
+ else return;
+ gain(5,S.p.x,S.p.y,'crafted');craftMenu();
+}
+function build(w){
+ const p=S.p,f=S.fire,df=dist(f,p);
+ if(df<90){say('Too close to the fire. Step back and try again.');return}
+ if(df>320){say('Too far from camp. Build within 320 of the fire.');return}
+ for(const o of [S.cabin,S.smoker])if(o&&dist(o,p)<100){say('Too close to another building.');return}
+ if(w==='cabin'){if(S.cabin||S.wood<20)return;S.wood-=20;S.cabin={x:Math.round(p.x),y:Math.round(p.y)};gain(25,p.x,p.y,'cabin built')}
+ else{if(S.smoker||S.wood<5||S.hide<3)return;S.wood-=5;S.hide-=3;S.smoker={x:Math.round(p.x),y:Math.round(p.y),fuel:0,raw:0,prog:0,done:0};gain(15,p.x,p.y,'smoker built')}
+ closePan();
+}
+function smokerMenu(){const m=S.smoker;
+ panel('Smoker   raw '+m.raw+'/4   jerky ready '+m.done+'   fire '+Math.round(m.fuel)+'%',[
+  ['Hang raw meat ('+S.meat+' in pack)',()=>{const n=Math.min(S.meat,4-m.raw);S.meat-=n;m.raw+=n;gain(2*n,S.p.x,S.p.y,'meat hung');smokerMenu()},S.meat<1||m.raw>=4],
+  ['Add wood to the fire ('+S.wood+' in pack)',()=>{S.wood--;m.fuel=Math.min(100,m.fuel+30);gain(4,S.p.x,S.p.y,'smoker fire fed');smokerMenu()},S.wood<1||m.fuel>=80],
+  ['Collect jerky ('+m.done+')',()=>{const n=m.done;S.dried+=n;m.done=0;gain(8*n,S.p.x,S.p.y,'jerky +'+n);smokerMenu()},m.done<1]])}
+function cabinMenu(){panel('Cabin',[
+  ['Rest here (warm, heals faster, safer)',()=>{closePan();if(!sleep)toggleSleep()}],
+  ['Eat something',()=>{closePan();eat()}]])}
+function craftMenu(){panel('Craft   (wood '+S.wood+', hides '+S.hide+')',[
+ [S.cabin?'Cabin: built':'Cabin: 20 wood (stand where you want it)',()=>build('cabin'),!!S.cabin||S.wood<20],
+ [S.smoker?'Smoker: built':'Smoker: 5 wood + 3 hides (stand where you want it)',()=>build('smoker'),!!S.smoker||S.wood<5||S.hide<3],
+ ['Spear: 2 wood   (have '+S.sp+')',()=>craft('sp'),S.wood<2],
+ [S.bow?'Bow: crafted':'Bow: 5 wood (one time)',()=>craft('bow'),S.bow||S.wood<5],
+ ['4 arrows: 1 wood   (have '+S.ar+')',()=>craft('ar'),!S.bow||S.wood<1]])}
+function setMode(k,m){const d=S.dogs[k];d.mode=m;if(m==='stay'){d.sx=d.x;d.sy=d.y}}
+function allMode(m){let n=0;for(const k in S.dogs)if(dOn(k)){setMode(k,m);n++}say(n?'Pack: '+MLAB[m]+'.':'You have no dogs yet.')}
+function whistle(){if(help)return;allMode('follow');beep(900,.18,.05)}
+function packMenu(){
+ const its=[['All: Follow me',()=>{allMode('follow');packMenu()}],['All: Stay here',()=>{allMode('stay');packMenu()}],['All: Guard camp',()=>{allMode('camp');packMenu()}]];
+ for(const k in S.dogs)if(dOn(k)){const d=S.dogs[k];its.push([DOGS[k].n+': '+MLAB[d.mode||'follow']+' (tap to change)',()=>{const m=MODES[(MODES.indexOf(d.mode||'follow')+1)%3];setMode(k,m);say(DOGS[k].n+': '+MLAB[m]+'.');packMenu()}])}
+ panel('Pack commands',its)}
+const STORY=[
+ ['Larry the Beagle','Bond 70%+: +15% max health and better rest',"Nobody teaches you to sleep better than a beagle. Larry sleeps like he has never had a worry in his life, and somehow it rubs off on whoever is lying next to him. You wake up sturdier than you went down. He is no fighter. His nose finds trouble long before trouble finds you, and his bay is your early warning."],
+ ['Ruby the Pitbull','Bond 70%+: -15% bond decay across the pack',"Ruby's loyalty is so strong that the rest of the pack can feel it. When she is settled, nobody drifts. The others hold on a little longer, trusting what she trusts. She is built for a fight, but what she really gives the pack is steadiness."],
+ ['Dante the GSD','Bond 70%+: +15% danger radar',"No one will watch your back, or the edge of your camp, with a more watchful eye than a good German Shepherd. Dante walks the perimeter like it was handed to him, and nothing crosses the tree line without him knowing about it first."]];
+function storyMenu(){PAN.innerHTML='';const h=document.createElement('b');h.textContent='Dog backstories';PAN.appendChild(h);
+ STORY.forEach(t=>{const d=document.createElement('div');d.style.cssText='font-size:13px;line-height:1.45;max-width:340px;margin-top:6px';
+  const n=document.createElement('b');n.textContent=t[0];const g=document.createElement('div');g.style.cssText='color:#9fe39a;font-size:12px';g.textContent=t[1];const x=document.createElement('div');x.textContent=t[2];
+  d.appendChild(n);d.appendChild(g);d.appendChild(x);PAN.appendChild(d)});
+ const c=document.createElement('button');c.textContent='Close';c.onclick=closePan;PAN.appendChild(c);PAN.hidden=false}
+function menu(){panel('Menu',[
+ ['Pack commands',packMenu],['Dog backstories',storyMenu],
+ ['Save game',()=>{save();closePan()}],['Download save file',downloadSave],['Load save file',loadFile],['Export save code',exportSave],['Import save code',importSave],
+ ['New game',()=>{closePan();if(confirm('Start a new game? This replaces your current game.')){fresh();msg=[];save(true);say("A new day in Caesar's Woods.")}}],
+ [muted?'Sound on':'Sound off',()=>{muted=!muted;closePan()}],['Help',()=>{closePan();help=true}]])}
+/* ---------- update ---------- */
+function upd(dt){
+ const p=S.p,f=S.fire;S.t+=dt;actCd=Math.max(0,actCd-dt);warnCd-=dt;
+ const ph=(S.t%DAY)/DAY,dk=dark(ph),lit=f.fuel>0;
+ let mx=(K.has('KeyD')||K.has('ArrowRight'))-(K.has('KeyA')||K.has('ArrowLeft'));
+ let my=(K.has('KeyS')||K.has('ArrowDown'))-(K.has('KeyW')||K.has('ArrowUp'));
+ if(!mx&&!my&&ptr.d){const dx=ptr.x+cam.x-p.x,dy=ptr.y+cam.y-p.y,l=Math.hypot(dx,dy);if(l>12){mx=dx/l;my=dy/l}}
+ let sprint=false;
+ if(mx||my){
+  if(sleep){sleep=false;say('You wake up.')}
+  const l=Math.hypot(mx,my);mx/=l;my/=l;
+  sprint=(K.has('ShiftLeft')||K.has('ShiftRight'))&&p.sta>1;
+  const sp=sprint?200:130;if(sprint)p.sta-=16*dt;
+  p.x=clamp(p.x+mx*sp*dt,10,WW-10);p.y=clamp(p.y+my*sp*dt,10,WH-10);if(mx)face=mx>0?1:-1;
+  for(const r of S.trees)if(r.re<=0){const d=dist(r,p);if(d<16&&d>0){p.x+=(p.x-r.x)/d*(16-d);p.y+=(p.y-r.y)/d*(16-d)}}
+ }
+ if(holdE||K.has('KeyE'))act();
+ // survival meters
+ p.hun=Math.max(0,p.hun-(sleep?.25:.55)*dt);
+ if(lit&&dist(f,p)<100)p.warm=Math.min(100,p.warm+7*dt);else if(inCabin())p.warm=Math.min(100,p.warm+5*dt);else p.warm=Math.max(0,p.warm-(dk>.5?1.4:.45)*dt);
+ if(!sprint)p.sta=Math.min(100,p.sta+(sleep?25:10)*dt);
+ if(p.hun<=0||p.warm<=0)p.hp-=3*dt;
+ else if(p.hun>30&&p.warm>30)p.hp=Math.min(maxHp(),p.hp+(sleep?3.5*(maxed('larry')?1.15:1)*(inCabin()?1.5:1):.6)*dt);
+ p.hp=Math.min(p.hp,maxHp());
+ if(p.hp<=0){p.hp=40;p.hun=40;p.warm=40;p.x=f.x+50;p.y=f.y+50;sleep=false;say('Caesar collapsed and woke up at camp. Eat and warm up.')}
+ if(sleep){sleepAcc+=dt;if(sleepAcc>=4){sleepAcc=0;gain(2,p.x,p.y,'rest')}}
+ if(f.fuel>0){f.fuel=Math.max(0,f.fuel-1.1*dt);if(f.fuel<=0)say('The fire went out! Add wood (F).')}
+ // regrowth
+ for(const r of S.trees)if(r.re>0){r.re-=dt;if(r.re<=0)r.hp=4}
+ for(const b of S.bush)if(b.re>0)b.re-=dt;
+ const lar=dOn('larry');
+ for(const a of S.an){
+  if(a.dead>0){a.dead-=dt;if(a.dead<=0)Object.assign(a,rndSpot());continue}
+  const d=dist(a,p);a.w-=dt;
+  if(d<110&&d>0){const sp=(a.k?120:130)*(lar?.78:1);a.x+=(a.x-p.x)/d*sp*dt;a.y+=(a.y-p.y)/d*sp*dt}
+  else{if(a.w<=0){a.w=rr(1,3);a.vx=rr(-1,1)*30;a.vy=rr(-1,1)*30}a.x+=a.vx*dt;a.y+=a.vy*dt}
+  a.x=clamp(a.x,10,WW-10);a.y=clamp(a.y,10,WH-10);
+ }
+ // wolves
+ if(dk<.15&&wolves.length){wolves=[];say('Dawn breaks. The wolves slink away.')}
+ wt-=dt;
+ if(dk>.5&&wolves.length<Math.min(5,1+Math.floor(S.t/DAY))&&wt<=0){
+  wt=7;const a=R()*6.283;wolves.push({x:clamp(p.x+Math.cos(a)*520,10,WW-10),y:clamp(p.y+Math.sin(a)*520,10,WH-10),hp:2,cd:0,fl:0});
+ }
+ const rad=radar();
+ for(const w of wolves){
+  w.cd-=dt;w.fl-=dt;
+  let tg=p,tk=null,bd=dist(w,p);
+  for(const k in S.dogs)if(dOn(k)&&!(S.dogs[k].ret>0)){const d=dist(w,S.dogs[k]);if(d<bd){bd=d;tg=S.dogs[k];tk=k}}
+  let dx=tg.x-w.x,dy=tg.y-w.y,l=Math.hypot(dx,dy)||1,sp=85,dir=1;
+  if(w.fl>0){dir=-1;sp=120}
+  if(lit&&dist(w,f)<140){dx=w.x-f.x;dy=w.y-f.y;l=Math.hypot(dx,dy)||1;dir=1;sp=100}
+  w.x=clamp(w.x+dx/l*sp*dir*dt,0,WW);w.y=clamp(w.y+dy/l*sp*dir*dt,0,WH);
+  if(w.fl<=0&&bd<18&&w.cd<=0&&!(lit&&dist(w,f)<140)){
+   if(!tk){const dm=inCabin()?4:9;w.cd=1.3;p.hp-=dm;sleep=false;pop(p.x,p.y-20,'-'+dm,'#ff6b5a');beep(110,.15,.06)}
+   else{w.cd=3;if(R()<(tk==='larry'?.25:.7)){w.hp=0;gain(10,w.x,w.y,DOGS[tk].n+' fought it off')}else{const dg=S.dogs[tk],loss=5+R()*2;dg.bond=Math.max(1,dg.bond-loss);dg.ret=10;w.fl=2;pop(dg.x,dg.y-20,'-'+Math.round(loss)+'% bond','#ff8a7a');say(DOGS[tk].n+' got hurt and limped back to the campfire.');beep(180,.2,.05)}}
+  }
+  if(lar&&warnCd<=0&&dist(w,p)<rad){warnCd=14;say('Larry bays: wolf nearby!');beep(330,.25,.05)}
+  else if(!lar&&warnCd<=0&&dist(w,p)<rad){warnCd=14;say('Danger: a wolf is close.')}
+ }
+ wolves=wolves.filter(w=>w.hp>0);
+ const sm=S.smoker;
+ if(sm&&sm.fuel>0&&sm.raw>0){sm.fuel=Math.max(0,sm.fuel-.35*dt);sm.prog+=dt;
+  if(sm.prog>=25){sm.prog=0;sm.raw--;sm.done++;pop(sm.x,sm.y-50,'Jerky ready','#9fe39a');beep(600,.12,.04)}
+  if(sm.fuel<=0&&sm.raw>0)say('The smoker fire went out.')}
+ // dogs
+ let idx=0,ci=0;
+ for(const k in S.dogs){
+  const d=S.dogs[k];
+  if(d.st==='away'){if(S.t>=d.back){d.st='on';d.x=f.x+rr(-40,40);d.y=f.y+rr(30,70);d.bond=15;d.cap=S.t+3*DAY;say(DOGS[k].n+' is back. Max bond capped at 40% for 3 days while it decompresses.')}continue}
+  if(d.st!=='on')continue;
+  const cap=capOf(d);let dec=.1*decayMul();
+  if(lit&&dist(d,f)<130)dec-=.15;
+  if(sleep&&dist(d,p)<90)dec-=.1;
+  d.bond=clamp(d.bond-dec*dt,0,cap);
+  if(d.bond<=0){runaway(k,'neglect');continue}
+  let tx,ty,sp=170;const md=d.mode||'follow';
+  if(d.ret>0){d.ret-=dt;tx=f.x+Math.cos(ci*2.1)*55;ty=f.y+45+Math.sin(ci*2.1)*20;ci++;sp=230}
+  else if(md==='stay'){tx=d.sx!=null?d.sx:d.x;ty=d.sy!=null?d.sy:d.y}
+  else if(md==='camp'){tx=f.x+Math.cos(ci*2.1)*60;ty=f.y+10+Math.sin(ci*2.1)*45;ci++}
+  else{const a=idx++*2.1+1;tx=p.x+Math.cos(a)*48;ty=p.y+Math.sin(a)*48}
+  const dd=Math.hypot(tx-d.x,ty-d.y);
+  if(dd>14){d.fx=tx>d.x?1:-1;d.x+=(tx-d.x)/dd*Math.min(sp,dd*3)*dt;d.y+=(ty-d.y)/dd*Math.min(sp,dd*3)*dt}
+ }
+ for(const q of pr){q.t-=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;
+  for(const a of S.an)if(a.dead<=0&&dist(a,q)<16){killAnimal(a);q.t=0;break}
+  if(q.t>0)for(const w of wolves)if(dist(w,q)<16){w.hp-=q.w==='sp'?2:1;w.fl=3;pop(w.x,w.y-14,'Hit!','#ff8a7a');if(w.hp<=0)gain(15,w.x,w.y,'wolf driven off');q.t=0;break}}
+ pr=pr.filter(q=>q.t>0);
+ for(const q of fl){q.t-=dt;q.y-=22*dt}fl=fl.filter(q=>q.t>0);
+ for(const m of msg)m.t-=dt;msg=msg.filter(m=>m.t>0);
+ saveT+=dt;if(saveT>10){saveT=0;save(true)}
+}
+
+/* ---------- UI (dog buttons) ---------- */
+const dogBtn={};
+for(const k in DOGS){const b=document.createElement('button');b.className='dog';b.onclick=()=>{recruit(k);ui()};TOP.appendChild(b);dogBtn[k]=b}
+function ui(){
+ for(const k in DOGS){
+  const b=dogBtn[k],d=S.dogs[k],D=DOGS[k];let a,c='';
+  if(d.st==='none'){
+   if(k!=='larry'&&!S.unlocked){a='Locked';c='Recruit Larry first';b.disabled=true}
+   else{a='Recruit: '+D.cost+' pts';c={larry:'Early warning. Bond 70%+: +15% max health',pit:'Fights wolves. Bond 70%+: -15% pack decay',gsd:'Watchful. Bond 70%+: +15% danger radar'}[k];b.disabled=S.pts<D.cost}
+  }else if(d.st==='away'){a='Ran away';c='Returns in '+Math.max(0,(d.back-S.t)/DAY).toFixed(1)+' days';b.disabled=true}
+  else{
+   const cap=capOf(d);b.disabled=true;
+   a='Bond '+Math.round(d.bond)+'% of '+cap+'%';
+   c=cap<100?'Decompressing: '+((d.cap-S.t)/DAY).toFixed(1)+' days left':maxed(k)?'Bond 70%+ buff active':'Active';
+   c+=' | '+(d.ret>0?'Resting at camp':MLAB[d.mode||'follow']);
+  }
+  b.innerHTML='<b>'+D.n+'</b>'+a+'<br>'+c;
+ }
+}
+
+/* ---------- drawing ---------- */
+var dpr=1;
+function rs(){dpr=Math.min(devicePixelRatio||1,2);W=O.width=innerWidth;H=O.height=innerHeight;C.width=Math.round(W*dpr);C.height=Math.round(H*dpr);topH=TOP.offsetHeight}
+function mkPattern(){
+ const t=document.createElement('canvas');t.width=t.height=96;const g=t.getContext('2d');
+ g.fillStyle='#5ba34a';g.fillRect(0,0,96,96);
+ for(let i=0;i<60;i++){const x=R()*94|0,y=2+R()*92|0;g.fillStyle=R()<.5?'#4d9140':'#6fb857';g.fillRect(x,y,2,1);g.fillRect(x+1,y-1,1,1)}
+ for(let i=0;i<6;i++){g.fillStyle=['#f6e27a','#ffffff','#f29bb4'][i%3];g.fillRect(R()*94|0,R()*94|0,2,2)}
+ patt=X.createPattern(t,'repeat');
+}
+function circ(x,y,r,c){X.fillStyle=c;X.beginPath();X.arc(x,y,r,0,6.283);X.fill()}
+const GSD=[".............K..K...",".............KK.KK..","...KKKKKKK...KTTTTK.","..KKKKKKKKKTTTTTETK.",".TKKKKKKKKKTTTTTTKKK",".TTKKKKKKKTTTTTTTKKK","TTTTTTTTTTTTTTTTT...",".TTTTTTTTTTTTTTT....","..TTTTTTTTTTTTT.....","..TT.TT......TT.TT..","..TT.TT......TT.TT..","..TT.TT......TT.TT..","..DD.DD......DD.DD.."];
+const PLY=["...CCCCCC...","..CCCCCCCC..","..CCCCCCCCcc","..HSSSSSSS..","..HSSESSES..","..HSSSSSSS..","...SSSSSS...",".RRRRRRRRRR.","RRRrRRRrRRRR","RRrRRRrRRrRR","SRRrRRRrRRRS","..RRRrRRRr..","...JJJJJJ...","...JJJJJJ...","...JJJ.JJJ..","...JJJ.JJJ..","...JJJ.JJJ..","...JJJ.JJJ..","..BBBB.BBBB.","..BBBB.BBBB."];
+const PPAL={C:'#2d6a4f',c:'#1b4332',S:'#e0b48c',H:'#4a2f1b',E:'#1a1a1a',R:'#b5362b',r:'#6e1f1a',J:'#3a5f95',B:'#4a3320'};
+const GPAL={K:'#1d1510',T:'#c08a45',D:'#6b4a22',E:'#000'};
+function drawPix(d,G,P,c){
+ X.save();X.translate(d.x,d.y+11);X.scale((d.fx||1)*c,c);
+ for(let y=0;y<G.length;y++)for(let x=0;x<G[y].length;x++){const ch=G[y][x];if(ch!=='.'){X.fillStyle=P[ch];X.fillRect(x-G[0].length/2,y-G.length,1,1)}}
+ X.restore();
+}
+function drawDog(k,d){
+ if(k==='gsd'){X.fillStyle='#0004';X.beginPath();X.ellipse(d.x,d.y+9,13,4,0,0,6.283);X.fill();drawPix(d,GSD,GPAL,1.5);
+  X.fillStyle='#fff';X.font='10px sans-serif';X.textAlign='center';X.fillText('Dante',d.x,d.y-18);return}
+ const c=DOGS[k].col;X.save();X.translate(d.x,d.y);
+ X.fillStyle='#0004';X.beginPath();X.ellipse(0,8,11,4,0,0,6.283);X.fill();
+ X.fillStyle=c;X.fillRect(-9,-4,16,10);circ(9,-5,6,c);
+ X.fillStyle=k==='larry'?'#6b4423':k==='pit'?'#5d6169':'#1d1510';X.fillRect(5,-11,4,6);
+ if(k==='larry'){X.fillStyle='#f4ead2';X.fillRect(-9,3,16,3);circ(-10,-4,2,'#f4ead2')}
+ if(k==='gsd'){X.fillStyle='#b98a4a';X.fillRect(-6,-2,10,6)}
+ circ(11,-6,1.2,'#000');X.restore();
+ X.fillStyle='#fff';X.font='10px sans-serif';X.textAlign='center';X.fillText(DOGS[k].n.split(' ')[0],d.x,d.y-17);
+}
+function drawCabin(c){
+ const x=c.x,y=c.y,night=dark((S.t%DAY)/DAY)>.5;
+ X.fillStyle='#0004';X.beginPath();X.ellipse(x,y+3,54,9,0,0,6.283);X.fill();
+ X.fillStyle='#6e6e6e';X.fillRect(x-43,y-5,86,6);
+ X.fillStyle='#8a5a33';X.fillRect(x-42,y-40,84,36);
+ for(let r=0;r<6;r++){const ry=y-40+r*6;X.strokeStyle='#5e3b1f';X.lineWidth=1.5;X.beginPath();X.moveTo(x-42,ry);X.lineTo(x+42,ry);X.stroke();circ(x-42,ry+3,3.2,'#a8743f');circ(x+42,ry+3,3.2,'#a8743f')}
+ X.fillStyle='#4a2c14';X.fillRect(x-20,y-26,17,22);X.fillStyle='#d9b36a';X.fillRect(x-7,y-15,2,3);
+ X.fillStyle=night?'#ffcf6b':'#a9c9d8';X.fillRect(x+14,y-30,18,15);X.strokeStyle='#4a2c14';X.lineWidth=2;X.strokeRect(x+14,y-30,18,15);
+ X.beginPath();X.moveTo(x+23,y-30);X.lineTo(x+23,y-15);X.moveTo(x+14,y-22.5);X.lineTo(x+32,y-22.5);X.stroke();
+ X.fillStyle='#777';X.fillRect(x+26,y-76,12,28);X.fillStyle='#5a5a5a';X.fillRect(x+26,y-76,12,4);
+ X.fillStyle='#6b3a2a';X.beginPath();X.moveTo(x-52,y-37);X.lineTo(x,y-76);X.lineTo(x+52,y-37);X.closePath();X.fill();
+ X.strokeStyle='#4d2a1e';X.lineWidth=1.5;for(let i=1;i<4;i++){const yy=y-37-i*9,hw=52*(1-i*9/39);X.beginPath();X.moveTo(x-hw,yy);X.lineTo(x+hw,yy);X.stroke()}
+ X.strokeStyle='#8b4c37';X.lineWidth=2.5;X.beginPath();X.moveTo(x-52,y-37);X.lineTo(x,y-76);X.lineTo(x+52,y-37);X.stroke();
+}
+function drawSmoker(m){
+ const x=m.x,y=m.y,on=m.fuel>0,busy=on&&m.raw>0;
+ X.fillStyle='#0004';X.beginPath();X.ellipse(x,y+3,30,7,0,0,6.283);X.fill();
+ for(let i=0;i<9;i++){const a=i*.7;circ(x+Math.cos(a)*25,y-1+Math.sin(a)*5,4,i%2?'#8b8f94':'#a3a8ad')}
+ X.save();X.beginPath();X.arc(x,y-4,24,Math.PI,0);X.closePath();X.clip();
+ X.fillStyle='#b48253';X.fillRect(x-24,y-30,48,27);
+ X.fillStyle='#9c6b40';X.fillRect(x-24,y-30,15,27);X.fillStyle='#c89866';X.fillRect(x-4,y-30,14,12);X.fillStyle='#8a5d36';X.fillRect(x+8,y-22,16,19);
+ X.strokeStyle='#5a3a20';X.lineWidth=1.2;X.setLineDash([2,2]);X.beginPath();X.moveTo(x-9,y-30);X.lineTo(x-9,y-3);X.moveTo(x+8,y-26);X.lineTo(x+8,y-3);X.moveTo(x-9,y-17);X.lineTo(x+8,y-17);X.stroke();X.setLineDash([]);
+ X.restore();
+ X.strokeStyle='#4a2f1a';X.lineWidth=2;X.beginPath();X.arc(x,y-4,24,Math.PI,0);X.stroke();
+ X.fillStyle='#2a1a10';X.beginPath();X.arc(x,y-4,8,Math.PI,0);X.fill();
+ if(on){circ(x,y-8,5+R()*1.5,'#e8571d');circ(x,y-7,3,'#ffb43a')}else circ(x,y-6,2,'#555');
+ X.fillStyle='#3a2a1a';X.fillRect(x-3,y-31,6,3);
+ if(busy)for(let i=0;i<4;i++){const t=(S.t*.5+i*.25)%1;circ(x+Math.sin(t*6+i*1.7)*7,y-34-t*38,3+t*7,'rgba(210,210,210,'+(1-t)*.5+')')}
+ if(m.raw>0||m.done>0){const tx=m.done>0?'Jerky ready':'Drying '+m.raw;X.font='bold 11px sans-serif';X.textAlign='center';X.lineWidth=3;X.strokeStyle='#000a';X.strokeText(tx,x,y-34);X.fillStyle=m.done>0?'#9fe39a':'#fff';X.fillText(tx,x,y-34)}
+}
+function drawFire(f){
+ for(let i=0;i<8;i++){const a=i*.785;circ(f.x+Math.cos(a)*17,f.y+7+Math.sin(a)*9,4.5,i%2?'#8b8f94':'#a3a8ad')}
+ X.fillStyle='#3a2a1a';X.fillRect(f.x-14,f.y+4,28,6);X.fillRect(f.x-10,f.y+1,20,5);
+ circ(f.x,f.y+6,16,'#0003');
+ if(f.fuel>0){const s=6+f.fuel/8+R()*3;
+  circ(f.x,f.y-s/3,s,'#e8571d');circ(f.x,f.y-s/3+2,s*.65,'#ffb43a');circ(f.x,f.y-s/3+4,s*.3,'#fff0a0')}
+ else circ(f.x,f.y,5,'#444');
+}
+function drawPlayer(p){
+ X.fillStyle='#0004';X.beginPath();X.ellipse(p.x,p.y+11,10,4,0,0,6.283);X.fill();
+ if(sleep){X.fillStyle='#7a2f2a';X.fillRect(p.x-14,p.y-2,28,12);circ(p.x-16,p.y+3,6,'#e0b48c');X.fillStyle='#fff';X.font='bold 12px sans-serif';X.fillText('Zzz',p.x-4,p.y-10);return}
+ drawPix({x:Math.round(p.x),y:Math.round(p.y),fx:face},PLY,PPAL,2);
+}
+function bar(x,y,w,lab,v,m,c){
+ X.fillStyle='#000a';X.fillRect(x,y,w,14);X.fillStyle=c;X.fillRect(x+1,y+1,(w-2)*clamp(v/m,0,1),12);
+ X.fillStyle='#fff';X.font='11px sans-serif';X.textAlign='left';X.fillText(lab+' '+Math.round(v),x+4,y+11);
+}
+function draw(){
+ X.setTransform(dpr,0,0,dpr,0,0);
+ const p=S.p,ph=(S.t%DAY)/DAY,dk=dark(ph);
+ cam.x=clamp(p.x-W/2,0,Math.max(0,WW-W));cam.y=clamp(p.y-H/2,0,Math.max(0,WH-H));
+ if(WW<W)cam.x=(WW-W)/2;if(WH<H)cam.y=(WH-H)/2;
+ X.fillStyle='#0c170e';X.fillRect(0,0,W,H);
+ X.save();X.translate(-Math.round(cam.x),-Math.round(cam.y));
+ X.fillStyle=patt;X.fillRect(0,0,WW,WH);
+ const cf=S.fire;X.fillStyle='#8f6d44';X.beginPath();X.ellipse(cf.x,cf.y+6,98,70,0,0,6.283);X.fill();
+ X.fillStyle='#b08c5c';X.beginPath();X.ellipse(cf.x,cf.y+6,92,65,0,0,6.283);X.fill();
+ X.strokeStyle='#0008';X.lineWidth=4;X.strokeRect(0,0,WW,WH);
+ const vis=o=>o.x>cam.x-60&&o.x<cam.x+W+60&&o.y>cam.y-80&&o.y<cam.y+H+60;
+ const L=[];
+ L.push([S.fire.y,()=>drawFire(S.fire)]);
+ if(S.cabin)L.push([S.cabin.y,()=>drawCabin(S.cabin)]);
+ if(S.smoker)L.push([S.smoker.y,()=>drawSmoker(S.smoker)]);
+ for(const r of S.trees)if(vis(r))L.push([r.y,()=>{
+  if(r.re>0){X.fillStyle='#5a4128';X.fillRect(r.x-6,r.y-3,12,7);return}
+  X.fillStyle='#0003';X.beginPath();X.ellipse(r.x,r.y+4,16,5,0,0,6.283);X.fill();
+  X.fillStyle='#3b2616';X.fillRect(r.x-6,r.y-16,12,24);X.fillStyle='#7a5230';X.fillRect(r.x-4,r.y-16,8,22);X.fillStyle='#5e3d22';X.fillRect(r.x+1,r.y-16,3,22);
+  circ(r.x,r.y-30,20,'#173d1e');circ(r.x-11,r.y-20,14,'#173d1e');circ(r.x+11,r.y-21,14,'#173d1e');
+  circ(r.x,r.y-30,18,'#2f7d37');circ(r.x-11,r.y-20,12,'#2a7232');circ(r.x+11,r.y-21,12,'#276d2f');
+  circ(r.x-5,r.y-35,9,'#43a047');circ(r.x-12,r.y-23,5,'#4cb050');circ(r.x+9,r.y-26,4,'#3b9540')}]);
+ for(const b of S.bush)if(vis(b))L.push([b.y,()=>{circ(b.x,b.y,13,'#1d4a22');circ(b.x,b.y,11,'#3f9142');circ(b.x-5,b.y-4,6,'#58b25a');
+  if(b.re<=0){circ(b.x+3,b.y-2,3,'#d62f5c');circ(b.x-4,b.y+2,3,'#d62f5c');circ(b.x+5,b.y+4,3,'#d62f5c')}}]);
+ for(const a of S.an)if(a.dead<=0&&vis(a))L.push([a.y,()=>{
+  if(a.k){X.fillStyle='#3a3a3a';X.fillRect(a.x-8,a.y+5,3,7);X.fillRect(a.x+5,a.y+5,3,7);circ(a.x,a.y,12,'#cfc8b5');circ(a.x-4,a.y-2,9,'#f4f0e6');circ(a.x+5,a.y-1,8,'#f4f0e6');circ(a.x+13,a.y-3,5,'#3d3a36');circ(a.x+15,a.y-4,1,'#fff')}
+  else{circ(a.x,a.y,7,'#b8a58a');circ(a.x+6,a.y-4,4,'#b8a58a');X.fillStyle='#b8a58a';X.fillRect(a.x+5,a.y-12,2,7);circ(a.x-7,a.y,2.5,'#fff')}}]);
+ for(const w of wolves)L.push([w.y,()=>{X.fillStyle='#55585e';X.fillRect(w.x-11,w.y-5,22,10);circ(w.x+12,w.y-4,6,'#6a6e75');
+  X.fillStyle='#55585e';X.fillRect(w.x+10,w.y-12,3,5);circ(w.x+14,w.y-5,1.3,'#ff4a3a')}]);
+ for(const k in S.dogs)if(dOn(k))L.push([S.dogs[k].y,()=>drawDog(k,S.dogs[k])]);
+ L.push([p.y,()=>drawPlayer(p)]);
+ L.sort((a,b)=>a[0]-b[0]);L.forEach(o=>o[1]());
+ for(const q of pr){X.save();X.translate(q.x,q.y);X.rotate(Math.atan2(q.vy,q.vx));X.fillStyle='#6b4a2a';X.fillRect(-10,-1,q.w==='sp'?22:16,2);X.fillStyle='#ddd';X.fillRect(q.w==='sp'?12:6,-2,4,4);X.restore()}
+ for(const q of fl){X.globalAlpha=clamp(q.t,0,1);X.fillStyle=q.c;X.font='bold 13px sans-serif';X.textAlign='center';X.fillText(q.s,q.x,q.y)}
+ X.globalAlpha=1;
+ // darkness + firelight
+ X.restore();
+ if(dk>0){
+  OX.globalCompositeOperation='source-over';OX.clearRect(0,0,W,H);OX.fillStyle='rgba(4,8,28,'+(dk*.84)+')';OX.fillRect(0,0,W,H);
+  OX.globalCompositeOperation='destination-out';
+  const hole=(x,y,r)=>{const g=OX.createRadialGradient(x,y,r*.1,x,y,r);g.addColorStop(0,'rgba(0,0,0,1)');g.addColorStop(1,'rgba(0,0,0,0)');OX.fillStyle=g;OX.fillRect(x-r,y-r,r*2,r*2)};
+  hole(p.x-cam.x,p.y-cam.y,75);
+  if(S.fire.fuel>0)hole(S.fire.x-cam.x,S.fire.y-cam.y,170+S.fire.fuel+R()*8);
+  if(S.cabin)hole(S.cabin.x-cam.x+23,S.cabin.y-cam.y-22,70);
+  if(S.smoker&&S.smoker.fuel>0)hole(S.smoker.x-cam.x,S.smoker.y-cam.y-8,80);
+  X.drawImage(O,0,0);
+ }
+ // danger markers (radar)
+ const rad=radar();let danger=false;
+ for(const w of wolves){if(dist(w,p)<rad){danger=true;X.fillStyle='#ff4a3a';X.font='bold 18px sans-serif';X.textAlign='center';X.fillText('!',w.x-cam.x,w.y-cam.y-18)}}
+ X.strokeStyle=danger?'rgba(255,80,60,'+(.5+.3*Math.sin(S.t*8))+')':'rgba(255,255,255,.12)';X.lineWidth=1.5;X.setLineDash([6,8]);
+ X.beginPath();X.arc(p.x-cam.x,p.y-cam.y,rad,0,6.283);X.stroke();X.setLineDash([]);
+ hud(ph,rad);
+ if(help)helpPanel();
+}
+function hud(ph,rad){
+ const p=S.p;let y=topH+8;
+ bar(8,y,170,'Health',p.hp,maxHp(),'#c0392b');
+ bar(8,y+17,170,'Warmth',p.warm,100,'#e08a2e');
+ bar(8,y+34,170,'Hunger',p.hun,100,'#7aa63a');
+ bar(8,y+51,170,'Stamina',p.sta,100,'#3b82b8');
+ bar(8,y+68,170,'Fire fuel',S.fire.fuel,100,'#d9532b');
+ X.textAlign='left';X.fillStyle='#ffe08a';X.font='bold 16px Georgia,serif';X.fillText('Points: '+S.pts,8,y+98);
+ X.fillStyle='#fff';X.font='12px sans-serif';
+ X.fillText('Wood '+S.wood+'   Meat '+S.meat+'   Berries '+S.ber,8,y+116);X.fillText('Spears '+S.sp+'   Arrows '+S.ar+(S.bow?'  (bow)':''),8,y+152);X.fillText('Hides '+S.hide+'   Jerky '+S.dried,8,y+170);
+ const hr=(6+ph*24)%24;
+ X.fillText('Day '+(Math.floor(S.t/DAY)+1)+'  '+String(Math.floor(hr)).padStart(2,'0')+':'+String(Math.floor(hr%1*60)).padStart(2,'0')+(dark(ph)>.5?'  (night)':''),8,y+134);
+ // buffs
+ const B=[];
+ if(maxed('larry'))B.push('Larry: +15% max health, better rest');
+ if(maxed('pit'))B.push('Ruby: -15% pack bond decay');
+ if(maxed('gsd'))B.push('Dante: +15% radar');
+ X.textAlign='right';X.fillStyle='#9fe39a';X.font='12px sans-serif';
+ X.fillText('Active buffs',W-8,y+10);X.fillStyle='#fff';
+ if(!B.length)X.fillText('none (raise a dog bond to 70%+)',W-8,y+26);
+ B.forEach((b,i)=>X.fillText(b,W-8,y+26+i*15));
+ X.fillStyle='#c9d4b8';X.fillText('Danger radar: '+Math.round(rad)+' px',W-8,y+76);
+ if(sleep){X.textAlign='center';X.fillStyle='#bcd0ff';X.font='bold 16px Georgia,serif';X.fillText('Sleeping... move to wake',W/2,H/2-60)}
+ X.textAlign='center';X.font='14px Georgia,serif';
+ msg.forEach((m,i)=>{X.globalAlpha=clamp(m.t,0,1);X.fillStyle='#fff';X.fillText(m.s,W/2,H-70-i*18)});X.globalAlpha=1;
+}
+function helpPanel(){
+ X.fillStyle='rgba(0,0,0,.78)';X.fillRect(0,0,W,H);
+ const L=["Caesar's Woods","Caesar Paulton is a quiet woodsman. Keep him fed, warm and rested, and build a pack.","",
+ "Move: WASD / arrows (Shift sprints), or hold mouse / finger on the map",
+ "E: chop trees, pick berries, hunt animals, hit wolves",
+ "F: feed or restart the fire (needs wood)   Q: eat   G: feed nearby dog   Z: sleep",
+ "T: throw spear/arrow   C: craft   P: save   N x2: new game   M: sound",
+ "V: pack commands (follow / stay / guard camp)   B: whistle, all dogs follow",
+ "Hunting gives meat and hides. Craft (C) builds a cabin and a hide smoker for jerky. E at either opens it.","",
+ "Points come from chopping, gathering, hunting, eating, sleeping and tending the fire.",
+ "Spend them on dogs (top). Larry unlocks Ruby the Pitbull and Dante the GSD.",
+ "Neglected dogs (bond 0) run away for 3 days, then return capped at 40% bond for 3 days. Losing a fight only costs a little bond.",
+ "No dog ever dies. Bond 70%+ gives buffs: Larry +15% max health, Ruby -15% pack decay,",
+ "Dante +15% danger radar. Wolves come at night: keep the fire lit.","Click or press any key to start"];
+ X.textAlign='center';const s=Math.min(1,W/640),q=Math.min(1,H/560);
+ L.forEach((t,i)=>{X.fillStyle=i===0?'#ffe08a':'#efe9d4';X.font=(i===0?'bold 30px':'15px')+' Georgia,serif';
+  if(i===0)X.font='bold '+Math.round(30*s)+'px Georgia,serif';else X.font=Math.round(15*Math.max(.8,s))+'px Georgia,serif';
+  X.fillText(t,W/2,H/2-165*q+i*(i?24*q:0)+(i?20*q:0))});
+}
+
+/* ---------- input ---------- */
+function newGame(){const n=performance.now();if(n-newArm<3000){fresh();msg=[];say('A new day in Caesar\'s Woods.');save(true);newArm=0}else{newArm=n;say('Press New (N) again within 3 seconds to restart.')}}
+addEventListener('keydown',e=>{
+ if(help){help=false;e.preventDefault();return}
+ if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
+ if(e.repeat){K.add(e.code);return}
+ K.add(e.code);
+ switch(e.code){
+  case'KeyF':tend();break;case'KeyQ':eat();break;case'KeyG':feedDog();break;
+  case'KeyZ':case'Space':toggleSleep();break;case'KeyP':save();break;case'KeyN':newGame();break;
+  case'KeyM':muted=!muted;say(muted?'Sound off.':'Sound on.');break;case'KeyH':help=true;break;case'KeyC':craftMenu();break;case'KeyT':throwIt();break;case'KeyV':packMenu();break;case'KeyB':whistle();break;case'Escape':closePan();break;
+ }
+});
+addEventListener('keyup',e=>K.delete(e.code));
+addEventListener('blur',()=>{K.clear();ptr.d=false;holdE=false});
+C.addEventListener('pointerdown',e=>{if(help){help=false;return}ptr.d=true;ptr.x=e.clientX;ptr.y=e.clientY});
+C.addEventListener('pointermove',e=>{ptr.x=e.clientX;ptr.y=e.clientY});
+addEventListener('pointerup',()=>{ptr.d=false;holdE=false});
+const $=id=>document.getElementById(id);
+const bt=(id,fn)=>$(id).addEventListener('click',()=>{if(help){help=false;return}fn()});
+bt('bF',tend);bt('bQ',eat);bt('bG',feedDog);bt('bZ',toggleSleep);bt('bT',throwIt);bt('bC',craftMenu);bt('bMenu',menu);bt('bV',packMenu);
+$('bE').addEventListener('pointerdown',e=>{e.stopPropagation();if(help){help=false;return}holdE=true;act()});
+$('bE').addEventListener('pointerup',()=>holdE=false);
+
+const PAN=document.getElementById('pan');
+function panel(title,items){PAN.innerHTML='';const h=document.createElement('b');h.textContent=title;PAN.appendChild(h);
+ items.forEach(([l,f,dis])=>{const b=document.createElement('button');b.textContent=l;b.disabled=!!dis;b.onclick=f;PAN.appendChild(b)});
+ const c=document.createElement('button');c.textContent='Close';c.onclick=closePan;PAN.appendChild(c);PAN.hidden=false}
+function closePan(){PAN.hidden=true}
+/* ---------- main loop ---------- */
+if(!load())fresh();
+addEventListener('visibilitychange',()=>{if(document.hidden)save(true)});addEventListener('pagehide',()=>save(true));norm();
+rs();mkPattern();addEventListener('resize',rs);
+let last=performance.now();
+function loop(n){
+ const dt=Math.min(.05,(n-last)/1000);last=n;
+ if(!help&&PAN.hidden)upd(dt);
+ uiT-=dt;if(uiT<=0){uiT=.25;ui();topH=TOP.offsetHeight}
+ draw();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script></body></html>
