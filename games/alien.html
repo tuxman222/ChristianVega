@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Psychic Alien</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#f4f4f6;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{display:block}
+#hud{position:fixed;top:12px;left:12px;color:#2b2140;font-weight:700;font-size:14px;line-height:1.6;pointer-events:none;background:rgba(255,255,255,.78);padding:8px 12px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+#hud b{color:#8a2be2}
+#cross{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid rgba(138,43,226,.45);border-radius:50%;pointer-events:none;transition:transform .1s,border-color .1s}
+#cross::after{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;background:rgba(138,43,226,.85);border-radius:50%}
+#cross.lock{border-color:#ff2fd0;transform:scale(1.35)}
+#toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-size:26px;font-weight:900;color:#a020f0;text-shadow:0 2px 0 #fff,0 0 12px rgba(255,255,255,.9);pointer-events:none;opacity:0;transition:opacity .3s;white-space:nowrap}
+#mindbar{position:fixed;left:50%;top:calc(50% + 26px);width:90px;height:6px;margin-left:-45px;background:rgba(0,0,0,.12);border-radius:3px;overflow:hidden;display:none;pointer-events:none}
+#mindbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#a020f0,#ff2fd0)}
+#help{position:fixed;bottom:12px;left:12px;font-size:12px;color:#555;background:rgba(255,255,255,.75);padding:6px 10px;border-radius:8px;pointer-events:none}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(244,244,246,.86);z-index:10;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#start .card{text-align:center;max-width:440px;padding:24px}
+#start h1{margin:0 0 4px;font-size:40px;letter-spacing:2px;color:#3b1d6e}
+#start h1 span{color:#4cbf48}
+#start p{color:#444;margin:6px 0}
+#start ul{list-style:none;padding:0;margin:16px 0 22px;color:#333;font-size:15px;line-height:1.9}
+#start kbd{background:#fff;border:1px solid #ccc;border-bottom-width:3px;border-radius:5px;padding:1px 6px;font-family:inherit;font-size:13px}
+#play{font-size:20px;font-weight:800;padding:14px 44px;border:none;border-radius:40px;background:linear-gradient(135deg,#8a2be2,#ff2fd0);color:#fff;cursor:pointer;box-shadow:0 6px 18px rgba(138,43,226,.35)}
+#touch{display:none}
+.tbtn{position:fixed;border-radius:50%;border:none;color:#fff;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,.2);opacity:.9;font-family:inherit;padding:0}
+#bGrab{right:24px;bottom:40px;width:92px;height:92px;background:#8a2be2}
+#bMind{right:130px;bottom:26px;width:72px;height:72px;background:#ff2fd0}
+#bJump{right:40px;bottom:148px;width:60px;height:60px;background:#4cbf48}
+.tbtn.on{transform:scale(.9)}
+#joy{position:fixed;left:28px;bottom:28px;width:130px;height:130px;border-radius:50%;background:rgba(138,43,226,.12);border:2px solid rgba(138,43,226,.3);pointer-events:none}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(138,43,226,.55)}
+</style>
+</head>
+<body>
+<div id="hud">Humans tossed: <b id="sT">0</b><br>Objects smashed: <b id="sS">0</b><br>Followers: <b id="sF">0</b></div>
+<div id="cross"></div>
+<div id="mindbar"><i id="mindfill"></i></div>
+<div id="toast"></div>
+<div id="help">Click: grab / throw &middot; Right-click or E: mind control &middot; WASD: move &middot; Space: jump &middot; Q: drop &middot; Esc: free mouse</div>
+<div id="touch">
+  <div id="joy"><div id="knob"></div></div>
+  <button class="tbtn" id="bGrab">GRAB</button>
+  <button class="tbtn" id="bMind">MIND</button>
+  <button class="tbtn" id="bJump">JUMP</button>
+</div>
+<div id="start"><div class="card">
+  <h1>PSYCHIC <span>ALIEN</span></h1>
+  <p>You have come to Earth with a very powerful mind.</p>
+  <ul id="ctl"></ul>
+  <button id="play">PLAY</button>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const isTouch=window.matchMedia('(pointer: coarse)').matches;
+$('ctl').innerHTML=isTouch
+ ?'<li>Left thumb: move &middot; Drag right side: look</li><li><b>GRAB</b>: lift with telekinesis, tap again to throw</li><li><b>MIND</b>: turn the targeted human into your follower</li><li>Smash everything. Toss everyone.</li>'
+ :'<li><kbd>W A S D</kbd> move &middot; <kbd>Mouse</kbd> look &middot; <kbd>Space</kbd> jump</li><li><kbd>Left click</kbd> grab with telekinesis, click again to throw</li><li><kbd>Right click</kbd> or <kbd>E</kbd> mind control a human</li><li><kbd>Q</kbd> drop gently &middot; Followers attack other humans</li>';
+if(isTouch) $('help').style.display='none';
+
+// ---------- constants & helpers ----------
+const ROOM=30, G=28, WALL_H=14;
+const UP=new THREE.Vector3(0,1,0), XAX=new THREE.Vector3(1,0,0);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.random()*a.length|0];
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const tmpA=new THREE.Vector3(), tmpB=new THREE.Vector3(), tmpC=new THREE.Vector3(), seg=new THREE.Vector3();
+const tmpQ=new THREE.Quaternion(), tmpE=new THREE.Euler();
+function lerpAngle(a,b,t){let d=((b-a+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;return a+d*t;}
+function M(color,o){return new THREE.MeshStandardMaterial(Object.assign({color,flatShading:true,roughness:.75,metalness:0},o||{}));}
+function mesh(geo,mat,parent,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x||0,y||0,z||0);m.castShadow=true;m.receiveShadow=true;if(parent)parent.add(m);return m;}
+const BOX=(w,h,d)=>new THREE.BoxGeometry(w,h,d);
+
+// ---------- renderer / scene ----------
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.insertBefore(renderer.domElement,document.body.firstChild);
+const cv=renderer.domElement;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xf4f4f6);
+scene.fog=new THREE.Fog(0xf4f4f6,45,100);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,200);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0xb4b4c8,.8));
+const sun=new THREE.DirectionalLight(0xffffff,.7);
+sun.position.set(14,32,10);
+sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-36,right:36,top:36,bottom:-36,near:1,far:90});
+sun.shadow.bias=-.0006;
+scene.add(sun);
+
+// room
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(ROOM*2,ROOM*2),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}));
+floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; scene.add(floor);
+const grid=new THREE.GridHelper(ROOM*2,30,0xd6d6e2,0xe3e3ec); grid.position.y=.01; scene.add(grid);
+const wallMat=M(0xfbfbfd,{roughness:1}), baseMat=M(0xd2d2de);
+[[0,-ROOM-.5,ROOM*2+2,1],[0,ROOM+.5,ROOM*2+2,1],[-ROOM-.5,0,1,ROOM*2],[ROOM+.5,0,1,ROOM*2]].forEach(([x,z,w,d])=>{
+  const m=mesh(BOX(w,WALL_H,d),wallMat,scene,x,WALL_H/2,z);
+  mesh(BOX(w+(d>w?.3:0),.4,d+(w>d?.3:0)),baseMat,scene,x,.2,z);
+  m.castShadow=true;
+});
+
+// ---------- alien ----------
+function makeAlien(){
+  const g=new THREE.Group();
+  const skin=M(0x7fe07b,{roughness:.45});
+  const dark=new THREE.MeshStandardMaterial({color:0x0b0b14,roughness:.15,metalness:.4,flatShading:true});
+  const suit=M(0x4a3a7a);
+  const tipMat=new THREE.MeshStandardMaterial({color:0xff6ff0,emissive:0xff2fd0,emissiveIntensity:.6,flatShading:true});
+  const torso=mesh(new THREE.IcosahedronGeometry(.42,0),suit,g,0,1.07,0); torso.scale.set(1,1.35,.8);
+  mesh(new THREE.CylinderGeometry(.1,.12,.3,6),skin,g,0,1.57,0);
+  const head=new THREE.Group(); head.position.set(0,2.07,0); g.add(head);
+  const skull=mesh(new THREE.IcosahedronGeometry(.55,1),skin,head); skull.scale.set(1.05,1.15,1);
+  const arms=[],legs=[];
+  for(const s of [-1,1]){
+    const e=mesh(new THREE.IcosahedronGeometry(.17,1),dark,head,s*.22,-.05,-.43); e.scale.set(1.1,.6,.45); e.rotation.z=s*.45;
+    const a=mesh(new THREE.CylinderGeometry(.025,.025,.5,5),skin,head,s*.2,.75,0); a.rotation.z=s*-.35;
+    mesh(new THREE.IcosahedronGeometry(.08,0),tipMat,head,s*.29,1.0,0);
+    const ap=new THREE.Group(); ap.position.set(s*.42,1.47,0); g.add(ap);
+    mesh(new THREE.CylinderGeometry(.07,.06,.75,6),skin,ap,0,-.37,0);
+    const hand=mesh(new THREE.IcosahedronGeometry(.11,0),skin,ap,0,-.78,0);
+    arms.push({p:ap,hand});
+    const lp=new THREE.Group(); lp.position.set(s*.17,.76,0); g.add(lp);
+    mesh(new THREE.CylinderGeometry(.09,.07,.72,6),suit,lp,0,-.36,0);
+    mesh(BOX(.18,.08,.3),dark,lp,0,-.72,-.06);
+    legs.push(lp);
+  }
+  const light=new THREE.PointLight(0xb455ff,0,14); light.position.set(0,2.3,-.6); g.add(light);
+  return {g,head,arms,legs,tipMat,light};
+}
+const alien=makeAlien(); scene.add(alien.g);
+const player={pos:new THREE.Vector3(0,0,0),vy:0,onGround:true,phase:0};
+
+// ---------- people ----------
+const SHIRTS=[0xe74c3c,0x3498db,0xf1c40f,0x2ecc71,0xe67e22,0x9b59b6,0x1abc9c,0xff7eb6,0x34495e,0xffffff];
+const PANTS=[0x2c3e50,0x34495e,0x5d4037,0x263238,0x1565c0,0x6d6d6d];
+const SKINS=[0xffdbac,0xf1c27d,0xe0ac69,0xc68642,0x8d5524,0x5c3a21];
+const HAIRS=[0x2b1b0e,0x111111,0x8d5524,0xe6c35c,0xa0522d,0x888888,0xc0392b];
+const bodies=[];
+
+function baseBody(o){
+  return Object.assign({vel:new THREE.Vector3(),angVel:new THREE.Vector3(),prev:new THREE.Vector3(),
+    thrown:false,hitCool:0,holdT:0,glow:-1,dead:false,onGround:true},o);
+}
+function spawnPerson(x,z){
+  const root=new THREE.Group();
+  const shirt=M(pick(SHIRTS)),pants=M(pick(PANTS)),skin=M(pick(SKINS)),hair=M(pick(HAIRS));
+  const eyeMat=new THREE.MeshStandardMaterial({color:0x111111});
+  mesh(BOX(.72,.82,.42),shirt,root,0,.2,0);
+  mesh(BOX(.46,.46,.46),skin,root,0,.86,0);
+  mesh(BOX(.5,.14,.5),hair,root,0,1.12,0);
+  mesh(BOX(.09,.09,.03),eyeMat,root,-.1,.9,-.235);
+  mesh(BOX(.09,.09,.03),eyeMat,root,.1,.9,-.235);
+  const arms=[],legs=[];
+  for(const s of [-1,1]){
+    const ap=new THREE.Group(); ap.position.set(s*.48,.56,0); root.add(ap);
+    mesh(BOX(.22,.72,.24),shirt,ap,0,-.32,0);
+    mesh(BOX(.18,.16,.18),skin,ap,0,-.74,0);
+    arms.push(ap);
+    const lp=new THREE.Group(); lp.position.set(s*.18,-.2,0); root.add(lp);
+    mesh(BOX(.28,.8,.32),pants,lp,0,-.4,0);
+    legs.push(lp);
+  }
+  scene.add(root);
+  const h=Math.random()*6.28;
+  root.position.set(x,1,z);
+  const b=baseBody({type:'person',mesh:root,arms,legs,eyeMat,mats:[shirt,pants,skin,hair],
+    pos:new THREE.Vector3(x,1,z),r:.45,mass:1,state:'ground',follower:false,stun:0,getT:0,
+    heading:h,goal:new THREE.Vector3(x,0,z),think:0,phase:Math.random()*6,atkCool:0,punchT:0,
+    enemy:null,scared:false,fIdx:0,downQ:new THREE.Quaternion()});
+  root.quaternion.setFromAxisAngle(UP,h);
+  bodies.push(b); return b;
+}
+
+// ---------- breakable objects ----------
+function spawnObject(x,z,y){
+  const kind=pick(['crate','crate','barrel','vase','vase','pillar','tv']);
+  const g=new THREE.Group(); let mats,r,halfH,mass;
+  if(kind==='crate'){
+    const c=M(0xc8955a),d=M(0x8b5a2b); mesh(BOX(1.4,1.4,1.4),c,g);
+    mesh(BOX(1.46,.18,1.46),d,g,0,.5,0); mesh(BOX(1.46,.18,1.46),d,g,0,-.5,0);
+    mats=[c,d]; r=.85; halfH=.7; mass=3;
+  }else if(kind==='barrel'){
+    const c=M(pick([0xd64541,0x2f7dd1,0x3aa655,0xf39c12])),d=M(0x333340);
+    mesh(new THREE.CylinderGeometry(.6,.6,1.4,8),c,g);
+    mesh(new THREE.CylinderGeometry(.63,.63,.12,8),d,g,0,.42,0); mesh(new THREE.CylinderGeometry(.63,.63,.12,8),d,g,0,-.42,0);
+    mats=[c,d]; r=.65; halfH=.7; mass=3;
+  }else if(kind==='vase'){
+    const c=M(pick([0x2ec4b6,0xff9f1c,0xe71d36,0xf7f7ff,0x6a4c93,0x3d5a80]),{side:THREE.DoubleSide,roughness:.35});
+    const pts=[[.01,-.6],[.3,-.6],[.45,-.3],[.5,0],[.32,.32],[.2,.48],[.3,.6]].map(p=>new THREE.Vector2(p[0],p[1]));
+    mesh(new THREE.LatheGeometry(pts,7),c,g);
+    mats=[c]; r=.5; halfH=.6; mass=1;
+  }else if(kind==='pillar'){
+    const c=M(0xdcdce8),d=M(0xbfc0cf); mesh(BOX(.9,2.6,.9),c,g);
+    mesh(BOX(1.15,.2,1.15),d,g,0,1.4,0); mesh(BOX(1.15,.2,1.15),d,g,0,-1.4,0);
+    mats=[c,d]; r=.65; halfH=1.5; mass=4;
+  }else{ // tv
+    const c=M(0x2d2d38),s=M(0x6fd3ff,{emissive:0x1b6fa8,emissiveIntensity:.4,roughness:.2});
+    mesh(BOX(1.5,1,.8),c,g); mesh(BOX(1.2,.75,.05),s,g,0,0,-.41);
+    mats=[c,s]; r=.8; halfH=.5; mass=2;
+  }
+  scene.add(g);
+  const airborne=y!==undefined;
+  const b=baseBody({type:'obj',kind,mesh:g,mats,r,halfH,mass,state:'free',airborne,
+    pos:new THREE.Vector3(x,airborne?y:halfH,z),restQ:new THREE.Quaternion().setFromAxisAngle(UP,Math.random()*6.28)});
+  g.quaternion.copy(b.restQ);
+  if(airborne) b.angVel.set(rnd(-2,2),rnd(-2,2),rnd(-2,2));
+  g.position.copy(b.pos);
+  bodies.push(b); return b;
+}
+
+// ---------- shards & effects ----------
+const SHARD=new THREE.TetrahedronGeometry(.24);
+const shards=[], fx=[];
+const stats={tossed:0,smashed:0};
+function breakObj(b){
+  if(b.dead) return;
+  b.dead=true; scene.remove(b.mesh);
+  if(held===b) held=null;
+  for(const m of b.mats) m.emissive.setHex(b.kind==='tv'&&m===b.mats[1]?0x1b6fa8:0);
+  stats.smashed++; sfx.crash();
+  const n=b.kind==='pillar'?20:14;
+  for(let i=0;i<n;i++){
+    const m=new THREE.Mesh(SHARD,pick(b.mats)); m.castShadow=true;
+    const s=rnd(.6,1.5)*(b.kind==='pillar'?1.3:1); m.scale.setScalar(s);
+    m.position.set(b.pos.x+rnd(-.7,.7)*b.r,b.pos.y+rnd(-.8,.8)*b.halfH,b.pos.z+rnd(-.7,.7)*b.r);
+    m.rotation.set(rnd(0,6),rnd(0,6),rnd(0,6));
+    scene.add(m);
+    shards.push({m,s,vel:new THREE.Vector3(rnd(-6,6),rnd(2,9),rnd(-6,6)).addScaledVector(b.vel,.35),av:new THREE.Vector3(rnd(-12,12),rnd(-12,12),rnd(-12,12)),life:rnd(2.5,4)});
+  }
+  while(shards.length>450){const s=shards.shift();scene.remove(s.m);}
+}
+function updateShards(dt){
+  for(let i=shards.length-1;i>=0;i--){
+    const s=shards[i],p=s.m.position;
+    s.vel.y-=G*dt; p.addScaledVector(s.vel,dt);
+    if(p.y<.12){p.y=.12; s.vel.y*=-.3; s.vel.x*=.8; s.vel.z*=.8; s.av.multiplyScalar(.8);}
+    const L=ROOM-.2;
+    if(Math.abs(p.x)>L){p.x=Math.sign(p.x)*L;s.vel.x*=-.4;}
+    if(Math.abs(p.z)>L){p.z=Math.sign(p.z)*L;s.vel.z*=-.4;}
+    s.m.rotation.x+=s.av.x*dt; s.m.rotation.y+=s.av.y*dt; s.m.rotation.z+=s.av.z*dt;
+    s.life-=dt;
+    if(s.life<.6) s.m.scale.setScalar(s.s*Math.max(0,s.life/.6));
+    if(s.life<=0){scene.remove(s.m); shards.splice(i,1);}
+  }
+}
+const ringGeo=new THREE.TorusGeometry(1,.07,6,32);
+function burst(pos,color){
+  const m=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color,transparent:true,opacity:1,depthWrite:false}));
+  m.position.copy(pos); m.rotation.x=Math.PI/2; scene.add(m); fx.push({m,t:0});
+}
+function updateFx(dt){
+  for(let i=fx.length-1;i>=0;i--){const f=fx[i]; f.t+=dt; f.m.scale.setScalar(1+f.t*9); f.m.material.opacity=Math.max(0,1-f.t/.55);
+    if(f.t>.55){scene.remove(f.m); f.m.material.dispose(); fx.splice(i,1);}}
+}
+
+// beams / power visuals
+const beamGeo=new THREE.CylinderGeometry(.06,.06,1,6,1,true);
+const tkBeam=new THREE.Mesh(beamGeo,new THREE.MeshBasicMaterial({color:0x9b30ff,transparent:true,opacity:.55,depthWrite:false}));
+const mindBeam=new THREE.Mesh(beamGeo,new THREE.MeshBasicMaterial({color:0xff2fd0,transparent:true,opacity:.6,depthWrite:false}));
+const tkGlow=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshBasicMaterial({color:0xb455ff,transparent:true,opacity:.16,depthWrite:false}));
+const mindRing=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color:0xff2fd0,transparent:true,opacity:.8,depthWrite:false}));
+const mindRing2=new THREE.Mesh(ringGeo,mindRing.material);
+[tkBeam,mindBeam,tkGlow,mindRing,mindRing2].forEach(m=>{m.visible=false;scene.add(m);});
+const haloGeo=new THREE.TorusGeometry(.32,.05,6,16), haloMat=new THREE.MeshBasicMaterial({color:0xff2fd0});
+function setBeam(m,a,b){
+  tmpB.subVectors(b,a); const L=tmpB.length();
+  m.position.copy(a).addScaledVector(tmpB,.5);
+  m.quaternion.setFromUnitVectors(UP,tmpB.normalize());
+  m.scale.set(1,L,1);
+}
+
+// ---------- audio ----------
+let ac=null,master=null,noiseBuf=null,lastThud=0;
+function initAudio(){
+  if(ac){if(ac.state==='suspended')ac.resume();return;}
+  try{ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=.5;master.connect(ac.destination);}catch(e){ac=null;}
+}
+function osc(type,f0,f1,dur,vol,delay){
+  if(!ac)return; const t=ac.currentTime+(delay||0);
+  const o=ac.createOscillator(),g=ac.createGain(); o.type=type;
+  o.frequency.setValueAtTime(f0,t); if(f1)o.frequency.exponentialRampToValueAtTime(f1,t+dur);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+.02);
+}
+function noise(dur,vol,freq,type){
+  if(!ac)return;
+  if(!noiseBuf){noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;}
+  const s=ac.createBufferSource(); s.buffer=noiseBuf;
+  const f=ac.createBiquadFilter(); f.type=type||'lowpass'; f.frequency.value=freq;
+  const g=ac.createGain(),t=ac.currentTime; g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  s.connect(f); f.connect(g); g.connect(master); s.start(t); s.stop(t+dur);
+}
+const sfx={
+  grab(){osc('sine',220,880,.3,.2);osc('triangle',330,1320,.3,.07);},
+  throw(){noise(.3,.35,1800,'bandpass');osc('sawtooth',500,90,.25,.07);},
+  crash(){noise(.45,.5,2600,'bandpass');noise(.25,.35,600);osc('square',180,60,.15,.05);},
+  thud(v){if(time-lastThud<.07)return;lastThud=time;const k=Math.min(1,v/25);noise(.2,.12+.3*k,350);osc('sine',140,45,.2,.1+.25*k);},
+  mindStart(){osc('sine',200,900,1.1,.1);osc('sine',206,910,1.1,.1);},
+  mindDone(){[523,659,784,1046].forEach((f,i)=>osc('triangle',f,0,.35,.12,i*.07));}
+};
+
+// ---------- state ----------
+let started=false,time=0,yaw=0,pitch=-.12;
+let held=null,mind=null,target=null;
+const camPos=new THREE.Vector3(),camDir=new THREE.Vector3(),pivot=new THREE.Vector3(),holdPt=new THREE.Vector3();
+const keys={};
+let jx=0,jy=0;
+let toastTimer=0;
+function toast(t){const el=$('toast');el.textContent=t;el.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.style.opacity=0,1300);}
+
+function groundLevel(b){
+  if(b.type==='obj')return b.halfH;
+  switch(b.state){case 'air':return .45;case 'down':return .3;case 'getup':return .3+.7*Math.min(1,b.getT/.6);default:return 1;}
+}
+function randPos(minDist){
+  for(let i=0;i<30;i++){const x=rnd(-ROOM+3,ROOM-3),z=rnd(-ROOM+3,ROOM-3);
+    if(Math.hypot(x-player.pos.x,z-player.pos.z)>minDist)return{x,z};}
+  return{x:ROOM-4,z:ROOM-4};
+}
+
+// ---------- powers ----------
+function findTarget(filter,maxAng){
+  maxAng=maxAng||.18; let best=null,bs=1e9;
+  for(const b of bodies){
+    if(b.dead||b===held)continue; if(filter&&!filter(b))continue;
+    tmpA.subVectors(b.pos,camPos); const d=tmpA.length(); if(d<2||d>45)continue;
+    const ang=Math.acos(clamp(tmpA.dot(camDir)/d,-1,1));
+    const allow=maxAng+Math.atan((b.type==='person'?.7:b.r)/d);
+    if(ang>allow)continue;
+    const s=ang/allow+d*.01; if(s<bs){bs=s;best=b;}
+  }
+  return best;
+}
+function grabOrThrow(){
+  if(!started)return;
+  if(held){
+    const b=held; held=null;
+    b.state=b.type==='person'?'air':'free';
+    b.vel.copy(camDir).multiplyScalar(40); b.vel.y+=3; b.thrown=true; b.airborne=true;
+    b.angVel.set(rnd(-10,10),rnd(-10,10),rnd(-10,10));
+    if(b.type==='person')stats.tossed++;
+    sfx.throw(); return;
+  }
+  const t=target||findTarget(null);
+  if(!t)return;
+  held=t; t.state='held'; t.thrown=false; t.holdT=0; t.enemy=null; t.airborne=true;
+  t.angVel.set(rnd(-1,1),rnd(-1.5,1.5),rnd(-1,1));
+  sfx.grab();
+}
+function drop(){
+  if(!held)return; const b=held; held=null;
+  b.state=b.type==='person'?'air':'free'; b.thrown=b.vel.length()>9;
+}
+function jump(){if(started&&player.onGround)player.vy=11;}
+function startMind(){
+  if(!started||mind)return;
+  const t=(held&&held.type==='person'&&!held.follower)?held:findTarget(b=>b.type==='person'&&!b.follower,.28);
+  if(!t){toast('Aim at a human');return;}
+  mind={t,time:0}; sfx.mindStart();
+}
+function convert(t){
+  t.follower=true; t.enemy=null; t.think=0;
+  t.eyeMat.color.setHex(0xff3be0); t.eyeMat.emissive.setHex(0xff00cc); t.eyeMat.emissiveIntensity=1.5;
+  const h=new THREE.Mesh(haloGeo,haloMat); h.position.y=1.42; h.rotation.x=Math.PI/2; t.mesh.add(h);
+  burst(t.pos,0xff2fd0); toast('🧠 MIND CONTROLLED!'); sfx.mindDone();
+}
+function updateMind(dt){
+  if(mind){
+    const t=mind.t;
+    if(t.dead||t.follower||t.pos.distanceTo(player.pos)>45)mind=null;
+  }
+  if(!mind){mindRing.visible=mindRing2.visible=mindBeam.visible=false;$('mindbar').style.display='none';return;}
+  const t=mind.t; mind.time+=dt; const k=Math.min(1,mind.time/1.1);
+  const s=1.6-.7*k;
+  mindRing.visible=mindRing2.visible=true;
+  mindRing.position.set(t.pos.x,t.pos.y+Math.sin(time*9)*.7,t.pos.z);
+  mindRing2.position.set(t.pos.x,t.pos.y-Math.sin(time*9)*.7,t.pos.z);
+  mindRing.rotation.set(Math.PI/2+Math.sin(time*5)*.3,0,0);
+  mindRing2.rotation.set(Math.PI/2-Math.sin(time*5)*.3,0,0);
+  mindRing.scale.setScalar(s); mindRing2.scale.setScalar(s*.8);
+  alien.head.getWorldPosition(tmpC); mindBeam.visible=true; setBeam(mindBeam,tmpC,t.pos);
+  mindBeam.scale.x=mindBeam.scale.z=1+Math.sin(time*40)*.5;
+  $('mindbar').style.display='block'; $('mindfill').style.width=(k*100)+'%';
+  if(k>=1){convert(t);mind=null;}
+}
+
+// ---------- people AI ----------
+function knock(e,dx,dz,power,up){
+  e.state='air'; e.vel.set(dx*power,up,dz*power); e.thrown=true; e.enemy=null;
+  e.angVel.set(rnd(-8,8),rnd(-8,8),rnd(-8,8)); stats.tossed++;
+}
+function personAI(b,dt){
+  if(b.state==='getup'){b.vel.x*=.8;b.vel.z*=.8;return;}
+  let dx=0,dz=0,speed=0;
+  b.punchT-=dt;
+  if(b.follower){
+    b.atkCool-=dt; b.think-=dt;
+    const e0=b.enemy;
+    if(e0&&(e0.dead||e0.follower||e0.state==='held'||e0.state==='air'||e0.state==='down'||e0.pos.distanceTo(b.pos)>18))b.enemy=null;
+    if(!b.enemy&&b.think<=0){
+      b.think=.5; let best=null,bd=13;
+      for(const o of bodies){if(o.type!=='person'||o.dead||o.follower||(o.state!=='ground'&&o.state!=='getup'))continue;
+        const d=Math.hypot(o.pos.x-b.pos.x,o.pos.z-b.pos.z); if(d<bd){bd=d;best=o;}}
+      b.enemy=best;
+    }
+    if(b.enemy){
+      const e=b.enemy,ex=e.pos.x-b.pos.x,ez=e.pos.z-b.pos.z,d=Math.hypot(ex,ez)||.01;
+      if(d<1.3&&b.atkCool<=0){
+        knock(e,ex/d,ez/d,14,7); sfx.thud(14); b.atkCool=1.4; b.enemy=null; b.think=.9; b.punchT=.3;
+      }else{dx=ex/d;dz=ez/d;speed=6.5;}
+    }else{
+      const a=yaw+((b.fIdx%5)-2)*.45, rad=2.6+Math.floor(b.fIdx/5)*1.6;
+      const tx=player.pos.x+Math.sin(a)*rad, tz=player.pos.z+Math.cos(a)*rad;
+      const ex=tx-b.pos.x,ez=tz-b.pos.z,d=Math.hypot(ex,ez);
+      if(d>.6){dx=ex/d;dz=ez/d;speed=Math.min(9,d*2.5);}
+    }
+  }else{
+    const px=player.pos.x-b.pos.x,pz=player.pos.z-b.pos.z,dP=Math.hypot(px,pz)||.01;
+    if(dP<8){
+      b.scared=true; dx=-px/dP; dz=-pz/dP; speed=5.5;
+      // slide along walls instead of getting stuck
+      if(Math.abs(b.pos.x)>ROOM-2.5&&Math.sign(dx)===Math.sign(b.pos.x)){dx=0;dz=Math.sign(dz||1);}
+      if(Math.abs(b.pos.z)>ROOM-2.5&&Math.sign(dz)===Math.sign(b.pos.z)){dz=0;dx=Math.sign(dx||1);}
+    }else{
+      b.scared=false; b.think-=dt;
+      const gx=b.goal.x-b.pos.x,gz=b.goal.z-b.pos.z,gd=Math.hypot(gx,gz);
+      if(b.think<=0||gd<1){b.goal.set(rnd(-ROOM+3,ROOM-3),0,rnd(-ROOM+3,ROOM-3));b.think=rnd(3,8);}
+      else if(gd>.01){dx=gx/gd;dz=gz/gd;speed=2;}
+    }
+  }
+  const k=1-Math.exp(-10*dt);
+  b.vel.x+=(dx*speed-b.vel.x)*k; b.vel.z+=(dz*speed-b.vel.z)*k;
+  const sp=Math.hypot(b.vel.x,b.vel.z);
+  if(sp>.3)b.heading=lerpAngle(b.heading,Math.atan2(-b.vel.x,-b.vel.z),1-Math.exp(-10*dt));
+  b.mesh.quaternion.setFromAxisAngle(UP,b.heading);
+  b.phase+=dt*sp*3.2;
+  const sw=Math.sin(b.phase)*Math.min(1,sp/2)*.7;
+  b.legs[0].rotation.x=sw; b.legs[1].rotation.x=-sw;
+  if(b.punchT>0){b.arms[0].rotation.x=b.arms[1].rotation.x=1.5;}
+  else if(b.scared){b.arms[0].rotation.x=Math.PI+Math.sin(b.phase*2)*.4;b.arms[1].rotation.x=Math.PI-Math.sin(b.phase*2)*.4;}
+  else{b.arms[0].rotation.x=-sw;b.arms[1].rotation.x=sw;}
+}
+function flail(b){
+  b.arms[0].rotation.x=2.4+Math.sin(time*14+b.phase)*.9;
+  b.arms[1].rotation.x=2.4+Math.cos(time*13+b.phase)*.9;
+  b.legs[0].rotation.x=Math.sin(time*12+b.phase)*.7;
+  b.legs[1].rotation.x=-Math.sin(time*12+b.phase)*.7;
+}
+function relax(b,dt){
+  const k=1-Math.exp(-8*dt);
+  for(const l of b.arms)l.rotation.x+=(0-l.rotation.x)*k;
+  for(const l of b.legs)l.rotation.x+=(0-l.rotation.x)*k;
+}
+function spin(b,dt){
+  tmpQ.setFromEuler(tmpE.set(b.angVel.x*dt,b.angVel.y*dt,b.angVel.z*dt,'XYZ'));
+  b.mesh.quaternion.multiply(tmpQ);
+}
+
+// ---------- physics ----------
+function updateBody(b,dt){
+  b.hitCool-=dt; b.prev.copy(b.pos);
+  if(b.state==='held'){
+    b.holdT+=dt;
+    tmpA.subVectors(holdPt,b.pos).multiplyScalar(9);
+    if(tmpA.length()>45)tmpA.setLength(45);
+    b.vel.lerp(tmpA,1-Math.exp(-10*dt));
+    b.pos.addScaledVector(b.vel,dt);
+    spin(b,dt);
+    if(b.type==='person')flail(b);
+    b.onGround=false;
+  }else{
+    if(b.type==='person'&&(b.state==='ground'||b.state==='getup'))personAI(b,dt);
+    b.vel.y-=G*dt;
+    b.pos.addScaledVector(b.vel,dt);
+    const gl=groundLevel(b);
+    b.onGround=false;
+    if(b.pos.y<=gl){
+      const impact=-b.vel.y; b.pos.y=gl; b.onGround=true;
+      if(b.type==='obj'){
+        if(b.thrown&&(impact>12||Math.hypot(b.vel.x,b.vel.z)>22)){breakObj(b);return;}
+        if(impact>5){b.vel.y=impact*.3;if(impact>9)sfx.thud(impact*.5);}else b.vel.y=0;
+        if(b.airborne&&impact<=5){b.airborne=false;tmpE.setFromQuaternion(b.mesh.quaternion,'YXZ');b.restQ.setFromAxisAngle(UP,tmpE.y);}
+      }else if(b.state==='air'){
+        if(impact>7){b.vel.y=impact*.32;sfx.thud(impact);}
+        else{
+          b.vel.y=0; b.state='down'; b.stun=rnd(1.4,3);
+          tmpE.setFromQuaternion(b.mesh.quaternion,'YXZ'); b.heading=tmpE.y;
+          b.downQ.setFromAxisAngle(UP,b.heading).multiply(tmpQ.setFromAxisAngle(XAX,Math.PI/2));
+        }
+      }else b.vel.y=0;
+    }
+    if(b.pos.y>30){b.pos.y=30;if(b.vel.y>0)b.vel.y=0;}
+    if(b.onGround&&!(b.type==='person'&&(b.state==='ground'||b.state==='getup'))){const f=Math.exp(-4*dt);b.vel.x*=f;b.vel.z*=f;}
+    if(b.type==='obj'){
+      if(!b.onGround||b.airborne)spin(b,dt); else b.mesh.quaternion.slerp(b.restQ,1-Math.exp(-8*dt));
+      if(b.onGround&&b.airborne&&Math.abs(b.vel.y)<.01){b.airborne=false;tmpE.setFromQuaternion(b.mesh.quaternion,'YXZ');b.restQ.setFromAxisAngle(UP,tmpE.y);}
+    }else if(b.state==='air'){spin(b,dt);flail(b);}
+    else if(b.state==='down'){
+      b.mesh.quaternion.slerp(b.downQ,1-Math.exp(-8*dt)); relax(b,dt);
+      b.stun-=dt; if(b.stun<=0){b.state='getup';b.getT=0;}
+    }else if(b.state==='getup'){
+      b.getT+=dt; b.mesh.quaternion.slerp(tmpQ.setFromAxisAngle(UP,b.heading),1-Math.exp(-7*dt)); relax(b,dt);
+      if(b.getT>.7)b.state='ground';
+    }
+  }
+  const lim=ROOM-b.r;
+  for(const ax of ['x','z']){
+    if(b.pos[ax]>lim||b.pos[ax]<-lim){
+      const sp=Math.abs(b.vel[ax]); b.pos[ax]=Math.sign(b.pos[ax])*lim;
+      b.vel[ax]*=b.state==='held'?0:-.45;
+      if(sp>12){if(b.type==='obj'&&b.thrown){breakObj(b);return;} sfx.thud(sp);}
+    }
+  }
+  if(b.thrown&&b.state!=='held'&&b.vel.length()<4)b.thrown=false;
+}
+function impacts(){
+  for(const A of bodies){
+    if(A.dead)continue;
+    const sa=A.vel.length();
+    const active=(A.thrown&&A.state!=='held'&&sa>9)||(A.state==='held'&&A.holdT>.5&&sa>15);
+    if(!active)continue;
+    seg.subVectors(A.pos,A.prev); const L2=seg.lengthSq();
+    const hA=A.type==='obj'?A.halfH:.6;
+    for(const B of bodies){
+      if(B===A||B.dead||B.state==='held'||B.hitCool>0)continue;
+      tmpA.subVectors(B.pos,A.prev);
+      const t=L2>0?clamp(tmpA.dot(seg)/L2,0,1):1;
+      tmpB.copy(A.prev).addScaledVector(seg,t);
+      const dx=B.pos.x-tmpB.x,dz=B.pos.z-tmpB.z,dy=Math.abs(B.pos.y-tmpB.y);
+      const hB=B.type==='obj'?B.halfH:(B.state==='ground'?1:.5);
+      const rr=A.r+B.r+.15;
+      if(dx*dx+dz*dz>rr*rr||dy>hA+hB)continue;
+      B.hitCool=.35;
+      if(B.type==='obj'){
+        B.vel.copy(A.vel).multiplyScalar(.5); breakObj(B);
+        if(A.type==='obj'){breakObj(A);break;}
+        A.vel.multiplyScalar(.75);
+      }else{
+        B.vel.copy(A.vel).multiplyScalar(.8); B.vel.y=Math.max(B.vel.y,6);
+        B.state='air'; B.thrown=true; B.enemy=null;
+        B.angVel.set(rnd(-9,9),rnd(-9,9),rnd(-9,9)); stats.tossed++; sfx.thud(sa);
+        if(A.type==='obj'&&sa>16&&A.state!=='held'){breakObj(A);break;}
+        A.vel.multiplyScalar(.45);
+      }
+    }
+  }
+}
+function separate(){
+  const n=bodies.length;
+  for(let i=0;i<n;i++){
+    const A=bodies[i]; if(A.dead||A.state==='held'||A.state==='air'||!A.onGround)continue;
+    for(let j=i+1;j<n;j++){
+      const B=bodies[j]; if(B.dead||B.state==='held'||B.state==='air'||!B.onGround)continue;
+      const dx=B.pos.x-A.pos.x,dz=B.pos.z-A.pos.z,d2=dx*dx+dz*dz,m=A.r+B.r;
+      if(d2>=m*m)continue;
+      const d=Math.sqrt(d2)||.001,p=(m-d)/d,wa=B.mass/(A.mass+B.mass),wb=1-wa;
+      A.pos.x-=dx*p*wa;A.pos.z-=dz*p*wa;B.pos.x+=dx*p*wb;B.pos.z+=dz*p*wb;
+    }
+  }
+  for(const B of bodies){
+    if(B.dead||B.state==='held'||B.state==='air')continue;
+    if(B.pos.y-groundLevel(B)>player.pos.y+1.5)continue;
+    const dx=B.pos.x-player.pos.x,dz=B.pos.z-player.pos.z,d2=dx*dx+dz*dz,m=.55+B.r;
+    if(d2>=m*m)continue;
+    const d=Math.sqrt(d2)||.001,p=(m-d)/d,wb=B.mass>=3?.5:1;
+    B.pos.x+=dx*p*wb;B.pos.z+=dz*p*wb;player.pos.x-=dx*p*(1-wb);player.pos.z-=dz*p*(1-wb);
+  }
+}
+
+// ---------- player & camera ----------
+function look(dx,dy,s){yaw-=dx*s;pitch=clamp(pitch-dy*s,-.55,.75);}
+function updatePlayer(dt){
+  let mx=0,mz=0;
+  if(keys.KeyW||keys.ArrowUp)mz+=1; if(keys.KeyS||keys.ArrowDown)mz-=1;
+  if(keys.KeyD||keys.ArrowRight)mx+=1; if(keys.KeyA||keys.ArrowLeft)mx-=1;
+  mx+=jx; mz-=jy;
+  const len=Math.hypot(mx,mz); if(len>1){mx/=len;mz/=len;}
+  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw),sp=9;
+  const vx=(fx*mz+rx*mx)*sp,vz=(fz*mz+rz*mx)*sp;
+  player.pos.x+=vx*dt; player.pos.z+=vz*dt;
+  player.vy-=G*dt; player.pos.y+=player.vy*dt;
+  if(player.pos.y<=0){player.pos.y=0;player.vy=0;player.onGround=true;}else player.onGround=false;
+  const L=ROOM-.6; player.pos.x=clamp(player.pos.x,-L,L); player.pos.z=clamp(player.pos.z,-L,L);
+  const moving=Math.hypot(vx,vz);
+  player.phase+=dt*moving*1.3;
+  const sw=Math.sin(player.phase)*Math.min(1,moving/4)*.7;
+  alien.legs[0].rotation.x=sw; alien.legs[1].rotation.x=-sw;
+  const k=1-Math.exp(-12*dt);
+  const rT=(held||mind)?1.5:-sw*.8, lT=mind?1.5:sw*.8;
+  alien.arms[1].p.rotation.x+=(rT-alien.arms[1].p.rotation.x)*k;
+  alien.arms[0].p.rotation.x+=(lT-alien.arms[0].p.rotation.x)*k;
+  alien.head.rotation.x=pitch*.6;
+  const powered=!!(held||mind);
+  alien.tipMat.emissiveIntensity=powered?2+Math.sin(time*20)*.8:.6;
+  alien.light.intensity+=((powered?1.4:0)-alien.light.intensity)*k;
+}
+function updateCamera(){
+  const cp=Math.cos(pitch);
+  camDir.set(-Math.sin(yaw)*cp,Math.sin(pitch),-Math.cos(yaw)*cp);
+  const rx=Math.cos(yaw),rz=-Math.sin(yaw);
+  pivot.set(player.pos.x+rx*1.5,player.pos.y+2.6,player.pos.z+rz*1.5);
+  camPos.copy(pivot).addScaledVector(camDir,-7);
+  if(camPos.y<.4)camPos.y=.4;
+  const L=ROOM-.4; camPos.x=clamp(camPos.x,-L,L); camPos.z=clamp(camPos.z,-L,L);
+  camera.position.copy(camPos);
+  camera.lookAt(tmpA.copy(camPos).add(camDir));
+}
+
+// ---------- spawn & loop ----------
+let objT=0,perT=0;
+function respawn(dt){
+  objT+=dt; perT+=dt;
+  let objs=0,persons=0,free=0;
+  for(const b of bodies){if(b.dead)continue;if(b.type==='obj')objs++;else{persons++;if(!b.follower)free++;}}
+  if(objs<16&&objT>1.5){objT=0;const p=randPos(6);spawnObject(p.x,p.z,14);}
+  if(free<5&&persons<32&&perT>2){perT=0;const p=randPos(12);spawnPerson(p.x,p.z);}
+}
+for(let i=0;i<10;i++){const p=randPos(8);spawnPerson(p.x,p.z);}
+for(let i=0;i<26;i++){const p=randPos(6);spawnObject(p.x,p.z);}
+
+function glowFor(b){
+  if(b===held)return 0x7a22c8;
+  if(mind&&mind.t===b)return 0x8a1a70;
+  if(b===target)return 0x3a1060;
+  return b.follower?0x2a0038:0;
+}
+
+const clock=new THREE.Clock();
+function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(.033,clock.getDelta()); time+=dt;
+  if(started)updatePlayer(dt); else yaw+=dt*.12;
+  updateCamera();
+  target=(started&&!held)?findTarget(null):null;
+  $('cross').className=(target||mind||held)?'lock':'';
+  if(held){
+    holdPt.copy(camPos).addScaledVector(camDir,12.5);
+    holdPt.y=Math.max(holdPt.y,1.4);
+    const L=ROOM-1; holdPt.x=clamp(holdPt.x,-L,L); holdPt.z=clamp(holdPt.z,-L,L);
+  }
+  let fi=0; for(const b of bodies)if(b.follower&&!b.dead)b.fIdx=fi++;
+  for(let i=0;i<bodies.length;i++){const b=bodies[i];if(!b.dead)updateBody(b,dt);}
+  impacts(); separate();
+  for(let i=bodies.length-1;i>=0;i--){const b=bodies[i];
+    if(b.dead){bodies.splice(i,1);continue;}
+    b.mesh.position.copy(b.pos);
+    const g=glowFor(b); if(g!==b.glow){b.glow=g;for(const m of b.mats)m.emissive.setHex(g);}
+  }
+  alien.g.position.set(player.pos.x,player.pos.y+(player.onGround?Math.abs(Math.sin(player.phase))*.06:0),player.pos.z);
+  alien.g.rotation.y=yaw;
+  if(held&&!held.dead){
+    alien.arms[1].hand.getWorldPosition(tmpC);
+    tkBeam.visible=tkGlow.visible=true; setBeam(tkBeam,tmpC,held.pos);
+    tkBeam.scale.x=tkBeam.scale.z=1+Math.sin(time*30)*.4;
+    tkGlow.position.copy(held.pos);
+    tkGlow.scale.setScalar((held.type==='person'?1.3:Math.max(held.r,held.halfH)*1.5)*(1+Math.sin(time*8)*.08));
+  }else tkBeam.visible=tkGlow.visible=false;
+  updateMind(dt); updateShards(dt); updateFx(dt); respawn(dt);
+  $('sT').textContent=stats.tossed; $('sS').textContent=stats.smashed; $('sF').textContent=fi;
+  $('bGrab').textContent=held?'THROW':'GRAB';
+  renderer.render(scene,camera);
+}
+
+// ---------- input ----------
+let locked=false;
+function lockMouse(){if(isTouch||!cv.requestPointerLock)return;try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===cv;});
+addEventListener('keydown',e=>{
+  keys[e.code]=true; if(!started)return;
+  if(e.code==='KeyE'||e.code==='KeyF')startMind();
+  else if(e.code==='KeyQ')drop();
+  else if(e.code==='Space'){jump();e.preventDefault();}
+});
+addEventListener('keyup',e=>{keys[e.code]=false;});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('mousedown',e=>{
+  if(!started||isTouch)return;
+  if(!locked)lockMouse();
+  initAudio();
+  if(e.button===0)grabOrThrow(); else if(e.button===2)startMind();
+});
+addEventListener('mousemove',e=>{
+  if(!started||isTouch)return;
+  if(locked)look(e.movementX,e.movementY,.0022);
+  else if(e.buttons&1)look(e.movementX,e.movementY,.004);
+});
+// touch
+let joyId=null,jx0=0,jy0=0,lookId=null,lx=0,ly=0;
+const knob=$('knob');
+cv.addEventListener('touchstart',e=>{
+  e.preventDefault(); if(!started)return;
+  for(const t of e.changedTouches){
+    if(t.clientX<innerWidth*.45&&joyId===null){joyId=t.identifier;jx0=t.clientX;jy0=t.clientY;jx=jy=0;}
+    else if(lookId===null){lookId=t.identifier;lx=t.clientX;ly=t.clientY;}
+  }
+},{passive:false});
+cv.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    if(t.identifier===joyId){
+      let dx=t.clientX-jx0,dy=t.clientY-jy0; const m=50,l=Math.hypot(dx,dy);
+      if(l>m){dx*=m/l;dy*=m/l;} jx=dx/m; jy=dy/m;
+      knob.style.transform='translate('+dx+'px,'+dy+'px)';
+    }else if(t.identifier===lookId){look(t.clientX-lx,t.clientY-ly,.0055);lx=t.clientX;ly=t.clientY;}
+  }
+},{passive:false});
+function endTouch(e){
+  for(const t of e.changedTouches){
+    if(t.identifier===joyId){joyId=null;jx=jy=0;knob.style.transform='';}
+    if(t.identifier===lookId)lookId=null;
+  }
+}
+cv.addEventListener('touchend',endTouch); cv.addEventListener('touchcancel',endTouch);
+function btn(id,fn){
+  const el=$(id);
+  el.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();initAudio();fn();el.classList.add('on');},{passive:false});
+  el.addEventListener('touchend',e=>{e.preventDefault();el.classList.remove('on');});
+  el.addEventListener('mousedown',e=>{e.preventDefault();fn();});
+}
+btn('bGrab',grabOrThrow); btn('bMind',startMind); btn('bJump',jump);
+
+$('play').addEventListener('click',()=>{
+  started=true; $('start').style.display='none'; initAudio();
+  yaw=0; pitch=-.12;
+  if(isTouch)$('touch').style.display='block'; else lockMouse();
+  toast('👽 Welcome to Earth');
+});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+loop();
+})();
+</script>
+</body>
+</html>
